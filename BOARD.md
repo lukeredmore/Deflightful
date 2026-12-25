@@ -1,5 +1,5 @@
 # Board
-<!-- board v1 prefix:FL next:50 -->
+<!-- board v1 prefix:FL next:51 -->
 
 ## Roadmap
 
@@ -34,6 +34,8 @@
   Reste : Audit relancé le 2026-12-24 : les 4 tests vont au bout et échouent encore (sombre 73 alertes, clair 111, grand texte 8, français 26). Corrigés et vus à l'écran (bff9e81d) : 17 lignes françaises manquantes, durée du vol à 4,67:1, « Cancel » de la recherche à 4,86:1, « Kilometers » sur une ligne en grand texte (l'audit le signale encore, le mot s'affiche en entier). Fausses alertes vérifiées : avatar, textes sous la barre d'onglets, éléments hors écran, bande de balayage. Reste : « Added » à 3,83:1 (bouton inactif), décider si le test ignore les fausses alertes, étiquettes VoiceOver du rapport de retard encore en anglais sur un iPhone français, script check-strings qui ne voit pas %@ mis pour %lld.
 - FL-42 P2 Couche météo des précipitations sur le globe (à la place de la 3D) `since:2026-12-22`
   Reste : Poussée et installée sur l'iPhone 18 Pro Max de Quentin (version 202612222107). Reste : fluidité du globe avec la pluie sur ce téléphone, vue iPad et Duo, message en cas d'échec réseau. Pas de bouton sur Mac ni sur le web. Source : Environment Canada (prévision mondiale, sans clé, usage commercial permis). RainViewer écarté (usage personnel seulement). Mention Environment Canada vérifiée le 2026-12-23, lien vers la licence ajouté. Tour de contrôle dans sa propre bulle (ce98accc).
+- FL-50 P2 Jets privés : suivi par immatriculation, spec à partir de mon propre vol `since:2026-12-25`
+  Reste : Recherche faite le 2026-12-25. La position par immatriculation existe déjà (adsb.lol et adsb.fi), mais ADS-B ne donne ni origine ni destination, et le modèle de vol les exige. AeroAPI cherche par immatriculation (offre payante, prix non confirmé). Reste : écrire la spec pour mon propre vol (pas confirmée écrite dans la session), puis trancher la source des origines et destinations (AeroAPI ou saisie manuelle) et son coût.
 
 ## Blocked
 - FL-7 P1 Clé APNs et mise en prod des notifications
