@@ -22,7 +22,7 @@ public final class SystemFlightActivityHost: FlightActivityHost {
     public func running() -> [RunningFlightActivity] {
         live.map {
             RunningFlightActivity(id: $0.id, flightId: $0.attributes.flightId, ownerId: $0.attributes.ownerId,
-                                  state: $0.content.state)
+                                  attributes: $0.attributes, state: $0.content.state)
         }
     }
 

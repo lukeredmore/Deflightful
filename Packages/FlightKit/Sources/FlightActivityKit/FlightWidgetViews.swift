@@ -16,7 +16,7 @@ extension FlightWidgetDisplay {
     }
 
     var headlineColor: Color { Self.color(headlineTone) }
-    var levelColor: Color { activity.levelColor }
+    public var levelColor: Color { activity.levelColor }
     var statusColor: Color { activity.statusColor }
     /// The countdown's word when it has no figure: red for canceled, purple for diverted, else grey,
     /// as in My Flights.
@@ -167,7 +167,7 @@ public struct NextFlightSmallView: View {
             WidgetCountdown(display: display, size: 32)
             Spacer(minLength: 2)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(display.isPastDeparture ? "Arrives" : "Departs")
+                Text(ui: display.headlineWord)
                     .activityFont(12, relativeTo: .caption)
                     .foregroundStyle(ActivityPalette.secondary)
                 Text(ui: display.headlineTime)
@@ -234,11 +234,13 @@ public struct NextFlightMediumView: View {
             }
             Spacer(minLength: 0)
             HStack(alignment: .center, spacing: 6) {
-                WidgetGateBadge(gate: display.gate, arriving: display.isPastDeparture)
-                Text("Terminal \(display.terminal ?? "--")")
-                    .activityFont(12, relativeTo: .caption)
-                    .foregroundStyle(ActivityPalette.secondary)
-                    .lineLimit(1)
+                if !display.isPrivate {
+                    WidgetGateBadge(gate: display.gate, arriving: display.isPastDeparture)
+                    Text("Terminal \(display.terminal ?? "--")")
+                        .activityFont(12, relativeTo: .caption)
+                        .foregroundStyle(ActivityPalette.secondary)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 4)
                 let c = display.countdown
                 Text([c.value, c.unit].filter { !$0.isEmpty }.joined(separator: " "))
@@ -320,12 +322,16 @@ struct UpcomingFlightRow: View {
                     .foregroundStyle(ActivityPalette.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                HStack(spacing: 10) {
-                    end(icon: "arrow.up.right", code: display.flight.origin.code, time: display.departureTime,
-                        tone: display.departureTone, mark: nil)
-                    end(icon: "arrow.down.right", code: display.flight.destination.code, time: display.arrivalTime,
-                        tone: display.arrivalTone, mark: display.arrivalDayMark)
-                    Spacer(minLength: 0)
+                if display.isPrivate {
+                    // "around 10:15 PM" may not fit twice: the take-off goes first, then the landing. Cut short,
+                    // either would lose its AM or PM, and alone it would pass for exact.
+                    ViewThatFits(in: .horizontal) {
+                        ends()
+                        ends(tookOff: false)
+                        ends(tookOff: false, landed: false)
+                    }
+                } else {
+                    ends()
                 }
             }
             .padding(.vertical, 7)
@@ -337,7 +343,19 @@ struct UpcomingFlightRow: View {
         .accessibilityLabel(display.spokenSummary)
     }
 
-    private func end(icon: String, code: String, time: String, tone: FlightWidgetDisplay.Tone, mark: String?) -> some View {
+    private func ends(tookOff: Bool = true, landed: Bool = true) -> some View {
+        HStack(spacing: 10) {
+            end(icon: "arrow.up.right", code: display.flight.origin.code,
+                time: tookOff || display.activity.departureCertainty != .around ? display.departureTime : nil,
+                tone: display.departureTone, mark: nil)
+            end(icon: "arrow.down.right", code: display.flight.destination.code,
+                time: landed || display.activity.arrivalCertainty != .around ? display.arrivalTime : nil,
+                tone: display.arrivalTone, mark: display.arrivalDayMark)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func end(icon: String, code: String, time: String?, tone: FlightWidgetDisplay.Tone, mark: String?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: icon)
                 .font(.system(size: 8, weight: .bold))
@@ -345,7 +363,7 @@ struct UpcomingFlightRow: View {
                 .padding(3)
                 .background(Circle().fill(ActivityPalette.secondary.opacity(0.75)))
             Text(ui: code).foregroundStyle(ActivityPalette.secondary)
-            Text(time + (mark ?? "")).foregroundStyle(FlightWidgetDisplay.color(tone))
+            if let time { Text(time + (mark ?? "")).foregroundStyle(FlightWidgetDisplay.color(tone)) }
         }
         .activityFont(13, .medium, relativeTo: .footnote, digits: true)
         .lineLimit(1)
@@ -373,9 +391,11 @@ public struct NextFlightRectangularView: View {
             .widgetAccentable()
             Text(ui: display.statusLine)
                 .font(detail)
-            Text(ui: gateLine)
-                .font(detail)
-                .foregroundStyle(.secondary)
+            if !display.isPrivate {
+                Text(ui: gateLine)
+                    .font(detail)
+                    .foregroundStyle(.secondary)
+            }
             if display.creditsAvinor {
                 Text(verbatim: AvinorNotice.text)
                     .font(.caption2)

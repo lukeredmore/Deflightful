@@ -16,10 +16,10 @@ public extension FlightActivityDisplay {
         case .canceled: return .canceled
         case .diverted: return .diverted
         case .landed, .arrived: return .landed
-        case .departed: return .taxiing
+        case .departed: return isPrivate ? .airborne : .taxiing
         case .enRoute: return .airborne
         case .scheduled, .unknown:
-            if let boarding = state.boardingAt, (now ?? .now) >= boarding { return .boarding }
+            if !isPrivate, let boarding = state.boardingAt, (now ?? .now) >= boarding { return .boarding }
             return .scheduled
         }
     }
@@ -36,13 +36,14 @@ public extension FlightActivityDisplay {
     /// The countdown is running: a target still ahead of `now`.
     var countdownRuns: Bool { countdownTarget.map { $0 > (now ?? .now) } ?? false }
 
-    /// The line over the big countdown: "Departs in", "Boarding, departs in", "Lands in", "Landed".
+    /// The line over the big countdown: "Departs in", "Boarding, departs in", "Lands in", "Landed". Past its plan,
+    /// nobody says a private flight is about to leave or land.
     var countdownLabel: String {
         switch phase {
-        case .scheduled: countdownRuns ? "Departs in" : "Departing"
+        case .scheduled: countdownRuns ? "Departs in" : isPrivate ? "Scheduled" : "Departing"
         case .boarding: countdownRuns ? "Boarding, departs in" : "Boarding"
-        case .taxiing, .airborne: countdownRuns ? "Arrives in" : "Arriving"
-        case .landed: state.status == .arrived ? "Arrived" : "Landed"
+        case .taxiing, .airborne: countdownRuns ? (arrivalCertainty == .estimated ? "Estimated arrival in" : "Arrives in") : isPrivate ? "In the Air" : "Arriving"
+        case .landed: state.status == .arrived && !isPrivate ? "Arrived" : "Landed"
         case .canceled: "Canceled"
         case .diverted: "Diverted"
         }
@@ -56,12 +57,19 @@ public extension FlightActivityDisplay {
             return Self.timer(target.timeIntervalSince(now ?? .now))
         }
         switch phase {
+        case .landed where isPrivate: return state.actualOn == nil ? countdownLabel : arrivalTime
+        case .taxiing where isPrivate, .airborne where isPrivate: return countdownLabel
         case .landed: return Self.clock(state.phaseStartedAt ?? state.estimatedIn, destinationZone, twelveHour: twelveHour)
         case .scheduled, .boarding: return departureTime
         case .taxiing, .airborne: return arrivalTime
         case .canceled: return "Canceled"
         case .diverted: return "Diverted"
         }
+    }
+
+    /// The big line is the label's own word: it is said once.
+    public var countdownIsAWord: Bool {
+        phase == .canceled || phase == .diverted || (isPrivate && countdownText == countdownLabel)
     }
 
     /// "2:40:00" over an hour, "40:00" under, as the system timer writes it.
@@ -71,11 +79,11 @@ public extension FlightActivityDisplay {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
     }
 
-    /// The SF Symbol for the phase: the gate door before take-off, the plane in the air, the arrival
-    /// once down.
+    /// The SF Symbol for the phase: the gate door before take-off (a private flight has none), the plane in the
+    /// air, the arrival once down.
     var phaseSymbol: String {
         switch phase {
-        case .scheduled, .boarding: "door.left.hand.open"
+        case .scheduled, .boarding: isPrivate ? "airplane.departure" : "door.left.hand.open"
         case .taxiing: "airplane.departure"
         case .airborne: "airplane"
         case .landed: "airplane.arrival"
@@ -84,9 +92,11 @@ public extension FlightActivityDisplay {
         }
     }
 
-    /// The gate that matters now: the departure gate before take-off, the arrival gate after.
+    /// The gate that matters now: the departure gate before take-off, the arrival gate after. None for a private
+    /// flight.
     var currentGate: String? {
         switch phase {
+        case _ where isPrivate: nil
         case .scheduled, .boarding: state.gateOrigin
         case .taxiing, .airborne, .landed: state.gateDestination
         case .canceled, .diverted: nil
@@ -95,7 +105,7 @@ public extension FlightActivityDisplay {
 
     /// The old departure gate, while this update carries a gate change.
     var changedGate: String? {
-        guard phase.isBeforeDeparture, let old = state.gateChangedFrom, old != state.gateOrigin else { return nil }
+        guard !isPrivate, phase.isBeforeDeparture, let old = state.gateChangedFrom, old != state.gateOrigin else { return nil }
         return old
     }
 
@@ -103,6 +113,7 @@ public extension FlightActivityDisplay {
     /// none is known), the destination in the air, the arrival gate once down.
     var compactLabel: String {
         switch phase {
+        case _ where isPrivate: attributes.destinationIata
         case .scheduled, .boarding: state.gateOrigin ?? attributes.destinationIata
         case .taxiing, .airborne: attributes.destinationIata
         case .landed: state.gateDestination ?? attributes.destinationIata
@@ -111,7 +122,7 @@ public extension FlightActivityDisplay {
     }
 
     /// The compact label is a departure gate (drawn gate yellow).
-    var compactLabelIsGate: Bool { phase.isBeforeDeparture && state.gateOrigin != nil }
+    var compactLabelIsGate: Bool { !isPrivate && phase.isBeforeDeparture && state.gateOrigin != nil }
 
     /// How full the minimal ring is: before take-off the last three hours to departure fill it, in the
     /// air the progress, once down it is full.
@@ -138,7 +149,10 @@ public extension FlightActivityDisplay {
         case .scheduled: return String(localized: "Departs \(departureTime), \(origin) to \(dest)", bundle: .main)
         case .boarding: return String(localized: "Boarding, departs \(departureTime)", bundle: .main)
         case .taxiing: return UIText.localized("Left the gate")
+        case .airborne where arrivalCertainty == .estimated:
+            return String(localized: "to \(dest), estimated arrival \(arrivalClock)", bundle: .main)
         case .airborne: return String(localized: "to \(dest), arrives \(arrivalTime)", bundle: .main)
+        case .landed where isPrivate: return dest
         case .landed:
             return [dest, state.gateDestination.map { "Gate \($0)" }, state.belt.map { "Belt \($0)" }]
                 .compactMap { $0 }.joined(separator: ", ")

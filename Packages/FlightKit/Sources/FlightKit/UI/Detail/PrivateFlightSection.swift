@@ -70,16 +70,28 @@ enum PrivateFlightPage {
         return all.filter { $0 == .canceled || times($0, f, now: now) != nil }
     }
 
+    /// The one filled button: the likeliest thing not said yet. None while only canceling or correcting is possible.
+    static func main(_ f: Flight, now: Date) -> Action? {
+        actions(f, now: now).first {
+            switch $0 {
+            case .tookOff: f.actualOff == nil
+            case .landed: f.actualOn == nil
+            case .canceled: false
+            }
+        }
+    }
+
     /// The times the server takes: not in the future, not more than 12 hours before the planned departure, and a
-    /// landing not before its take-off. nil when there is none yet.
+    /// landing not before its take-off. nil when there is none yet. The page's `now` ticks once a minute, so it can
+    /// be older than a take-off just said: the landing's own `now` never is.
     static func times(_ action: Action, _ f: Flight, now: Date) -> ClosedRange<Date>? {
-        var from = (f.scheduledOut ?? now).addingTimeInterval(-earliest)
+        var from = (f.scheduledOut ?? now).addingTimeInterval(-earliest), to = now
         switch action {
         case .canceled: return nil
         case .tookOff: break
-        case .landed: if let off = f.actualOff { from = max(from, off) }
+        case .landed: if let off = f.actualOff { from = max(from, off); to = max(to, off) }
         }
-        return from <= now ? from...now : nil
+        return from <= to ? from...to : nil
     }
 
     // MARK: Words
@@ -182,9 +194,10 @@ struct PrivateFlightSection: View {
     var body: some View {
         let actions = PrivateFlightPage.actions(flight, now: now)
         let canEdit = PrivateFlightPage.canEdit(flight)
-        let others = actions.filter { $0 != main(actions) && $0 != .canceled }
+        let main = PrivateFlightPage.main(flight, now: now)
+        let others = actions.filter { $0 != main && $0 != .canceled }
         VStack(spacing: Theme.Space.xs) {
-            ForEach(actions.filter { $0 == main(actions) }) { button($0, .filled) }
+            if let main { button(main, .filled) }
             if canEdit || !others.isEmpty {
                 row {
                     ForEach(others) { button($0, .tinted) }
@@ -204,12 +217,6 @@ struct PrivateFlightSection: View {
                             message: "This can't be undone.",
                             actionTitle: PrivateFlightPage.title(.canceled, flight)) { cancel() }
         .failureAlert($failure) { cancel() }
-    }
-
-    /// The likeliest thing to say next: one filled button at most, none while only canceling is possible, nor for a
-    /// landing already said.
-    private func main(_ actions: [PrivateFlightPage.Action]) -> PrivateFlightPage.Action? {
-        flight.status == .landed ? nil : actions.first { $0 != .canceled }
     }
 
     private func button(_ action: PrivateFlightPage.Action, _ variant: LoadingButtonStyle.Variant) -> some View {

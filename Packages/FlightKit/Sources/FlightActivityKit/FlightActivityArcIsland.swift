@@ -94,7 +94,9 @@ public struct FlightActivityArcMinimal: View {
 
 // MARK: - Expanded
 
-/// An end of the trip either side of the camera: "CDG 13:10" on the left, "15:20 SFO" on the right.
+/// An end of the trip either side of the camera: "CDG 13:10" on the left, "15:20 SFO" on the right. A private
+/// flight's "around 13:10" is longer: smaller beside the code, and where even that does not fit the code stands
+/// alone, never the time without its word.
 public struct FlightActivityArcEnd: View {
     let display: FlightActivityDisplay
     var departure: Bool
@@ -102,26 +104,43 @@ public struct FlightActivityArcEnd: View {
     public init(_ display: FlightActivityDisplay, departure: Bool) { self.display = display; self.departure = departure }
 
     public var body: some View {
+        Group {
+            if (departure ? display.departureCertainty : display.arrivalCertainty) == .plain {
+                end(17, time: 14).minimumScaleFactor(0.7)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    end(17, time: 14)
+                    end(14, time: 11)
+                    end(17, time: nil)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(display.spokenEnd(departure: departure))
+    }
+
+    private func end(_ codeSize: CGFloat, time timeSize: CGFloat?) -> some View {
         let code = departure ? display.attributes.originIata : display.attributes.destinationIata
         let time = departure ? display.departureTime : display.arrivalTime
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
             if departure {
-                Text(verbatim: code).font(.system(size: 17, weight: .bold))
-                Text(ui: time).font(.system(size: 14, weight: .medium).monospacedDigit())
-                    .foregroundStyle(ActivityPalette.secondary)
-                    .activityNumeric(time)
+                Text(verbatim: code).font(.system(size: codeSize, weight: .bold))
+                clock(time, timeSize)
             } else {
-                Text(ui: time).font(.system(size: 14, weight: .medium).monospacedDigit())
-                    .foregroundStyle(ActivityPalette.secondary)
-                    .activityNumeric(time)
-                Text(verbatim: code).font(.system(size: 17, weight: .bold))
+                clock(time, timeSize)
+                Text(verbatim: code).font(.system(size: codeSize, weight: .bold))
             }
         }
         .foregroundStyle(ActivityPalette.primary)
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(display.spokenEnd(departure: departure))
+    }
+
+    @ViewBuilder private func clock(_ time: String, _ size: CGFloat?) -> some View {
+        if let size {
+            Text(ui: time).font(.system(size: size, weight: .medium).monospacedDigit())
+                .foregroundStyle(ActivityPalette.secondary)
+                .activityNumeric(time)
+        }
     }
 }
 
@@ -138,7 +157,7 @@ public struct FlightActivityArcBottom: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
                     // Canceled and diverted say it once, in big.
-                    if display.phase != .canceled && display.phase != .diverted {
+                    if !display.countdownIsAWord {
                         Text(ui: display.countdownLabel)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(ActivityPalette.secondary)
@@ -178,9 +197,9 @@ public struct FlightActivityArcExpanded: View {
     public var body: some View {
         VStack(spacing: 0) {
             HStack {
-                FlightActivityArcEnd(display, departure: true)
-                Spacer(minLength: 120) // the camera
-                FlightActivityArcEnd(display, departure: false)
+                FlightActivityArcEnd(display, departure: true).frame(maxWidth: .infinity, alignment: .leading)
+                Color.clear.frame(width: 120) // the camera
+                FlightActivityArcEnd(display, departure: false).frame(maxWidth: .infinity, alignment: .trailing)
             }
             .frame(height: 37)
             .padding(.top, 9)

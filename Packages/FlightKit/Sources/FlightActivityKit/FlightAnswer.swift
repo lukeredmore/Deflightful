@@ -16,6 +16,7 @@ public enum FlightAnswer {
     /// One flight in a sentence: where it is and what changed.
     public static func sentence(_ flight: WidgetFlight, at date: Date, twelveHour: Bool) -> String {
         let d = FlightWidgetDisplay(flight, at: date, twelveHour: twelveHour)
+        if d.isPrivate { return privateSentence(d) }
         let to = flight.destination.name
         switch flight.status {
         case .canceled:
@@ -34,6 +35,28 @@ public enum FlightAnswer {
         case .scheduled, .unknown:
             return "\(d.ident) to \(to) departs at \(d.departureTime)"
                 + delay(flight.departureDelayMinutes) + place(flight.terminalOrigin, flight.gateOrigin, from: true) + "."
+        }
+    }
+
+    /// A private flight in a sentence: no delay, no gate, and a landing time that is never exact.
+    private static func privateSentence(_ d: FlightWidgetDisplay) -> String {
+        let id = d.ident, to = d.flight.destination.name, card = d.activity
+        // A plan or an estimate that went by says nothing of what happens.
+        let ahead = !d.countdown.value.isEmpty
+        switch d.flight.status {
+        case .canceled: return String(localized: "\(id) to \(to) is canceled.", bundle: .main)
+        case .diverted: return String(localized: "\(id) to \(to) was diverted.", bundle: .main)
+        case .landed, .arrived:
+            return d.flight.actualOn == nil ? String(localized: "\(id) landed in \(to).", bundle: .main)
+                : String(localized: "\(id) landed in \(to) around \(card.arrivalClock).", bundle: .main)
+        case .departed, .enRoute:
+            guard ahead else { return String(localized: "\(id) to \(to) is in the air.", bundle: .main) }
+            return card.arrivalCertainty == .estimated
+                ? String(localized: "\(id) to \(to) is in the air, with an estimated arrival at \(card.arrivalClock).", bundle: .main)
+                : String(localized: "\(id) to \(to) is in the air and should land at \(card.arrivalClock).", bundle: .main)
+        case .scheduled, .unknown:
+            return ahead ? String(localized: "\(id) to \(to) departs at \(card.departureClock).", bundle: .main)
+                : String(localized: "\(id) to \(to) was planned for \(card.departureClock).", bundle: .main)
         }
     }
 

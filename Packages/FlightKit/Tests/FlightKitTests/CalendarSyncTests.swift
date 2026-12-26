@@ -54,6 +54,31 @@ import Testing
         #expect(CalendarEventBuilder.draft(for: f, origin: R.cdg, destination: R.sfo, details: nil) == nil)
     }
 
+    @Test func aPrivateFlightsEventHasNoAirlineFacts() throws {
+        var f = R.jet()
+        let details = FollowDetails(seat: "1A", bookingCode: "ABC123")
+        func draft() throws -> CalendarEventDraft {
+            try #require(CalendarEventBuilder.draft(for: f, origin: R.cdg, destination: R.sfo, details: details))
+        }
+        #expect(try draft().title == "N628TS Paris to San Francisco")
+        #expect(try draft().notes == """
+            Departs CDG at 14:00 Paris time.
+            Arrives SFO at 16:00 San Francisco time.
+            Kept up to date by Soma Flight.
+            """)
+        f.estimatedIn = f.scheduledIn; f.scheduledIn = nil
+        #expect(try draft().notes.contains("Arrives SFO at 16:00 San Francisco time, estimated."))
+        // The runway times, which may come from a receiver.
+        f.status = .landed
+        f.actualOff = R.date("2026-11-03T13:20:00Z"); f.actualOn = R.date("2026-11-04T00:30:00Z")
+        let down = try draft()
+        #expect(down.start == f.actualOff && down.end == f.actualOn)
+        #expect(down.notes.hasPrefix("Left CDG around 14:20 Paris time.\nLanded at SFO around 16:30 San Francisco time."))
+        f.status = .canceled
+        #expect(try draft().title == "Canceled: N628TS Paris to San Francisco")
+        #expect(try draft().notes.hasPrefix("This flight is canceled.\n"))
+    }
+
     // MARK: Sync
 
     static func sync(_ store: FakeCalendarStore, defaults: UserDefaults? = nil,

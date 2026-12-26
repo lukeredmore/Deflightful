@@ -34,6 +34,7 @@ public enum ReminderCopy {
     /// `arrivalTz` is the arrival airport's zone (the departure's when unknown).
     public static func morning(_ f: Flight, departure: Date, tz: TimeZone, arrivalTz: TimeZone?,
                                clock: TimeStyle) -> Text {
+        if f.isPrivate { return privateMorning(f, departure: departure, tz: tz, arrivalTz: arrivalTz, clock: clock) }
         let id = Format.ident(f.ident)
         let at = Format.clock(departure, tz, clock)
         var place = ""
@@ -49,6 +50,20 @@ public enum ReminderCopy {
             body += " Arrives \(f.destinationCode) at \(Format.clock(arrival, arrivalTz ?? tz, clock))."
         }
         return Text(title: "\(id) to \(f.destinationCode) today", body: body)
+    }
+
+    /// "N628TS to FAB today": a private flight's plan, with no delay, terminal nor gate.
+    private static func privateMorning(_ f: Flight, departure: Date, tz: TimeZone, arrivalTz: TimeZone?,
+                                       clock: TimeStyle) -> Text {
+        let from = f.originCode, to = f.destinationCode, at = Format.clock(departure, tz, clock)
+        var lines = [Format.words("Departs \(from) at \(at).")]
+        if let arrival = DetailFacts.bestIn(f) {
+            let time = Format.clock(arrival, arrivalTz ?? tz, clock)
+            lines.append(PrivateFlightPage.isArrivalEstimated(f) ? Format.words("Arrives \(to) at \(time), estimated.")
+                : Format.words("Arrives \(to) at \(time)."))
+        }
+        let ident = f.displayIdent
+        return Text(title: Format.words("\(ident) to \(to) today"), body: lines.joined(separator: " "))
     }
 
     /// "Time to leave for CDG".
@@ -73,7 +88,7 @@ public enum ReminderCopy {
 
     /// "Check your passport for AF 84": the passport is expired by the flight, or expires within six months.
     public static func passport(_ f: Flight, notice: TravelDocumentRules.PassportNotice) -> Text {
-        let id = Format.ident(f.ident)
+        let id = f.displayIdent
         let text = TravelDocumentRules.passportText(notice)
         return Text(title: "\(text.title) for \(id)", body: text.text)
     }

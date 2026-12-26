@@ -7,10 +7,13 @@ public struct RunningFlightActivity: Sendable, Hashable {
     public var flightId: UUID
     /// The account it was started for (`FlightActivityAttributes.ownerId`).
     public var ownerId: UUID?
+    /// What it was started with; nil where the host does not say.
+    public var attributes: FlightActivityAttributes?
     public var state: FlightActivityAttributes.ContentState
 
-    public init(id: String, flightId: UUID, ownerId: UUID? = nil, state: FlightActivityAttributes.ContentState) {
-        self.id = id; self.flightId = flightId; self.ownerId = ownerId; self.state = state
+    public init(id: String, flightId: UUID, ownerId: UUID? = nil, attributes: FlightActivityAttributes? = nil,
+                state: FlightActivityAttributes.ContentState) {
+        self.id = id; self.flightId = flightId; self.ownerId = ownerId; self.attributes = attributes; self.state = state
     }
 }
 
@@ -43,6 +46,8 @@ public struct RunningFlightActivity: Sendable, Hashable {
 /// - a timer re-runs the rules when the next flight reaches the 4 hour line, and every 5 minutes while the
 ///   running one is in the air (its progress moves by time, also with no connection); the shell also syncs
 ///   when the app becomes active (`Activity.request` only works in the foreground).
+/// - a private flight can be edited until take-off: its card starts again when the registration, the route or the
+///   planned times it was started with changed.
 /// Each new push token is registered as `live_activity` for the flight.
 @MainActor
 public final class FlightActivityController {
@@ -154,6 +159,7 @@ public final class FlightActivityController {
         let keepIndex = best.map { b in alive.firstIndex { $0.0.flightId == b.id } } ?? (alive.isEmpty ? nil : 0)
         for (i, (activity, state)) in alive.enumerated() {
             if i == keepIndex {
+                if let flight = byId[activity.flightId], await restart(activity, for: flight, state: state, now: clock) { continue }
                 // A gate change is marked for this one update, so the card flashes the new gate (FL-32).
                 let next = state.markingGateChange(from: activity.state)
                 if !next.looksLike(activity.state) { await host.update(id: activity.id, state: next) }
@@ -179,6 +185,27 @@ public final class FlightActivityController {
         } catch {
             Self.log.error("live activity not started: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// What a card was started with cannot change, so an edited private flight gets a new one, or none when it now
+    /// leaves too late for a card. False when there is nothing to do, or the new one did not start (the old one stays).
+    private func restart(_ activity: RunningFlightActivity, for flight: Flight,
+                         state: FlightActivityAttributes.ContentState, now: Date) async -> Bool {
+        guard flight.isPrivate, flight.status == .scheduled, let held = activity.attributes else { return false }
+        let fresh = FlightActivityAttributes.from(flight, owner: owner, lookup: lookup)
+        // What the traveller can edit. Not the time zones: the airports may not be loaded yet.
+        guard held.ident != fresh.ident || held.originIata != fresh.originIata || held.destinationIata != fresh.destinationIata
+                || held.scheduledOut != fresh.scheduledOut || held.scheduledIn != fresh.scheduledIn else { return false }
+        if Self.canStart(flight, now: now) {
+            do {
+                _ = try host.start(attributes: fresh, state: state)
+            } catch {
+                Self.log.error("live activity not restarted: \(String(describing: error), privacy: .public)")
+                return false
+            }
+        }
+        await host.end(id: activity.id, state: nil, dismissAt: nil)
+        return true
     }
 
     /// A flight left landed or diverted long after it was due: no arrived status will come.

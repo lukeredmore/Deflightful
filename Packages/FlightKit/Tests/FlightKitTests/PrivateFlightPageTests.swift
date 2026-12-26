@@ -139,6 +139,29 @@ import Testing
         #expect(Page.start(.tookOff, air, now: now) == off && Page.start(.landed, down, now: now) == on)
     }
 
+    /// One filled button at most, and it says something new: a correction is never the main one.
+    @Test func aCorrectionIsNeverTheMainButton() {
+        typealias Page = PrivateFlightPage
+        let off = Self.at(14, 5)
+        #expect(Page.main(Self.flight(), now: Self.at(14, 0)) == .tookOff)
+        #expect(Page.main(Self.flight(.enRoute, off: off), now: Self.at(16, 0)) == .landed)
+        #expect(Page.main(Self.flight(.landed, off: off, on: Self.at(16, 0)), now: Self.at(16, 30)) == nil)
+        #expect(Page.main(Self.flight(.canceled), now: Self.at(14, 0)) == nil)
+        // Only cancelling is possible: nothing is filled.
+        #expect(Page.main(Self.flight(), now: Self.at(1, 0)) == nil)
+    }
+
+    /// The page's clock ticks once a minute: just after "I took off" it still reads a time before the take-off.
+    @Test func theLandingIsOfferedAsSoonAsItIsInTheAir() {
+        typealias Page = PrivateFlightPage
+        let off = Self.at(14, 5).addingTimeInterval(40), tick = Self.at(14, 5)
+        let air = Self.flight(.enRoute, off: off)
+        #expect(Page.actions(air, now: tick) == [.landed, .tookOff])
+        #expect(Page.main(air, now: tick) == .landed)
+        #expect(Page.times(.landed, air, now: tick) == off...off)
+        #expect(Page.times(.landed, air, now: Self.at(16, 0)) == off...Self.at(16, 0))
+    }
+
     // MARK: The typed time
 
     static let losAngeles = TimeZone(identifier: "America/Los_Angeles")!

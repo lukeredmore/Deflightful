@@ -315,4 +315,52 @@ import Testing
         let none = WatchComplicationTimeline.plan(for: nil, now: now)
         #expect(none.entries.count == 1 && none.reload == nil)
     }
+
+    // MARK: Private flight
+
+    func jet(_ status: FlightStatus, off: Double? = nil, on: Double? = nil, estimated: Bool = false) -> Flight {
+        var f = flight("N628TS", status: status, belt: "12")
+        f.ownerId = UUID()
+        if estimated { f.estimatedIn = f.scheduledIn; f.scheduledIn = nil }
+        f.actualOff = off.map(at); f.actualOn = on.map(at)
+        return f
+    }
+
+    /// No gate, terminal, belt, seat nor boarding pass, whatever the row or the phone holds.
+    @Test func aPrivateFlightHasNoAirlineFacts() throws {
+        let f = jet(.enRoute, off: 130)
+        let s = WatchSnapshot.from([f], passes: [f.id: pass(for: f.id)], lookup: { _ in nil }, twelveHour: false, now: now)
+        #expect(s.extras.isEmpty)
+        let w = try #require(s.flights.flights.first)
+        let extras = WatchFlightExtras(id: f.id, baggageBelt: "12", seat: "1A", pass: WatchPass(format: "qr", message: "M1"))
+        for status in [FlightStatus.scheduled, .enRoute, .landed] {
+            var one = w
+            one.status = status
+            let d = WatchFlightDetail(FlightWidgetDisplay(one, at: at(140)), extras: extras)
+            #expect(d.facts.isEmpty && d.pass == nil)
+            #expect(d.departure.gate == nil && d.departure.offset == nil && d.departure.scheduled == nil)
+            #expect(d.arrival.terminal == nil && d.arrival.tone == .neutral)
+            #expect(d.ident == "N628TS")
+        }
+    }
+
+    /// The word stands under the time: the row is too narrow for both on one line.
+    @Test func aPrivateFlightsTimesSayWhereTheyComeFrom() throws {
+        func detail(_ f: Flight, _ minutes: Double) throws -> WatchFlightDetail {
+            let w = try #require(WidgetSnapshot.from([f], lookup: { _ in nil }, now: now).flights.first)
+            return WatchFlightDetail(FlightWidgetDisplay(w, at: at(minutes)))
+        }
+        let before = try detail(jet(.scheduled, estimated: true), 0)
+        #expect(before.departure.note == nil && before.arrival.note == "Estimated")
+        #expect(before.status == "Scheduled" && before.countdownLine == "Departs in 2 hrs")
+        let down = try detail(jet(.landed, off: 130, on: 700), 710)
+        #expect(down.departure.note == "Around" && down.arrival.note == "Around")
+        #expect(!down.arrival.time.contains("around"))
+        // Said once: the status is already "Landed".
+        #expect(down.status == "Landed" && down.countdownLine == "")
+        #expect(down.spokenHeader == "N628TS, CDG to SFO, Landed")
+        #expect(down.levelColor == ActivityPalette.secondary)
+        // On the watch face's bezel the word could be cut off its time: no time there.
+        #expect(down.display.cornerText == "N628TS · Landed")
+    }
 }

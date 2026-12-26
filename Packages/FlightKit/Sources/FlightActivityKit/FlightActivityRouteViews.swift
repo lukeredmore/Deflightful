@@ -238,18 +238,20 @@ struct FlightActivityPills: View {
                 .frame(height: height)
                 .background(Capsule().fill(ActivityPalette.pill))
                 .foregroundStyle(ActivityPalette.primary.opacity(0.9))
-            Group {
-                if let badge = display.delayBadge {
-                    Text(verbatim: badge).padding(.horizontal, height * 0.3)
-                } else if display.state.status == .canceled {
-                    Image(systemName: "xmark").frame(width: height)
-                } else {
-                    Image(systemName: "checkmark").frame(width: height)
+            if display.showsDelayPill {
+                Group {
+                    if let badge = display.delayBadge {
+                        Text(verbatim: badge).padding(.horizontal, height * 0.3)
+                    } else if display.state.status == .canceled {
+                        Image(systemName: "xmark").frame(width: height)
+                    } else {
+                        Image(systemName: "checkmark").frame(width: height)
+                    }
                 }
+                .frame(minWidth: height, minHeight: height)
+                .background(Capsule().fill(display.levelColor))
+                .foregroundStyle(Color.black.opacity(0.75))
             }
-            .frame(minWidth: height, minHeight: height)
-            .background(Capsule().fill(display.levelColor))
-            .foregroundStyle(Color.black.opacity(0.75))
         }
         .font(.system(size: height * 0.44, weight: .semibold).monospacedDigit())
         .lineLimit(1)

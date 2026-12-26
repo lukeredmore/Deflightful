@@ -21,6 +21,158 @@ import Testing
 
     func json(_ s: String) throws -> State { try JSONDecoder().decode(State.self, from: Data(s.utf8)) }
 
+    // MARK: Private flight
+
+    static let paris = Airport(id: "LFPB", iata: "LBG", name: "Paris Le Bourget", city: "Paris", country: "FR",
+                               lat: 48.97, lon: 2.44, tz: "Europe/Paris")
+    static let farnborough = Airport(id: "EGLF", iata: "FAB", name: "Farnborough", city: "London", country: "GB",
+                                     lat: 51.28, lon: -0.78, tz: "Europe/London")
+    static func place(_ code: String) -> Airport? { [paris, farnborough].first { $0.id == code } }
+
+    /// N628TS, Paris 18:42 to London, planned to land at 18:42 London time; `now` is 17:42 in Paris.
+    func jet(_ status: FlightStatus = .scheduled, off: Double? = nil, on: Double? = nil, estimated: Bool = false,
+             registration: String = "N628TS", id: UUID = UUID()) -> Flight {
+        let out = now.addingTimeInterval(3600), inn = out.addingTimeInterval(7200)
+        return Flight(id: id, providerId: "private:\(id)", ident: registration, originIcao: "LFPB", originIata: "LBG",
+                      destinationIcao: "EGLF", destinationIata: "FAB",
+                      scheduledOut: out, scheduledIn: estimated ? nil : inn, estimatedIn: estimated ? inn : nil,
+                      actualOff: off.map { out.addingTimeInterval($0 * 60) }, actualOn: on.map { out.addingTimeInterval($0 * 60) },
+                      registration: registration, status: status, updatedAt: now, ownerId: UUID())
+    }
+
+    func jetCard(_ f: Flight, at minutes: Double = 0, twelveHour: Bool = false) -> FlightActivityDisplay {
+        let date = now.addingTimeInterval(minutes * 60)
+        return FlightActivityDisplay(.from(f, lookup: Self.place), .from(f, now: date), twelveHour: twelveHour, now: date)
+    }
+
+    @Test func aPrivateFlightKeepsItsRegistrationAndHasNoGate() {
+        #expect(FlightActivityDisplay.ident("N628TS", isPrivate: true) == "N628TS")
+        #expect(FlightActivityDisplay.ident("AF84") == "AF 84")
+        var f = jet()
+        // Never set by the server; the card would not say it either.
+        f.gateOrigin = "K40"; f.gateDestination = "G91"; f.baggageBelt = "12"
+        let before = jetCard(f)
+        #expect(before.ident == "N628TS")
+        #expect(before.statusText == "Scheduled")
+        #expect(before.currentGate == nil && before.compactLabel == "FAB" && !before.compactLabelIsGate)
+        #expect(before.phaseSymbol == "airplane.departure")
+        #expect(before.nightMapSubtitle == "Departs 18:42, LBG to FAB")
+        #expect(before.arrivalTime == "19:42" && before.departureTime == "18:42")
+        f.status = .landed; f.actualOn = f.scheduledIn
+        #expect(jetCard(f, at: 200).nightMapSubtitle == "FAB")
+        #expect(!jetCard(f, at: 200).spokenEnd(departure: false).contains("gate"))
+    }
+
+    /// The card does not know who gave a runway time, so it never passes for an exact one.
+    @Test func aPrivateFlightsRunwayTimesSayAround() {
+        let air = jetCard(jet(.enRoute, off: 40), at: 110)
+        #expect(air.departureTime == "around 19:22")
+        #expect(air.arrivalTime == "19:42") // the traveller's own plan
+        let down = jetCard(jet(.landed, off: 40, on: 150), at: 220)
+        #expect(down.departureTime == "around 19:22" && down.arrivalTime == "around 20:12")
+        #expect(down.countdownText == "around 20:12")
+        #expect(down.spokenEnd(departure: false) == "Arrives FAB around 20:12")
+        #expect(jetCard(jet(.landed, off: 40, on: 150), at: 220, twelveHour: true).arrivalTime == "around 8:12 PM")
+    }
+
+    /// A state pushed without the runway times: the plan is not shown as what happened.
+    @Test func aPlanNeverStandsForARunwayTime() throws {
+        let f = jet(.landed)
+        let pushed = try json(#"{"status":"landed","estimatedOut":"2026-10-23T16:42:00Z","estimatedIn":"2026-10-23T18:42:00Z","progress":1}"#)
+        let d = FlightActivityDisplay(.from(f, lookup: Self.place), pushed, now: now.addingTimeInterval(4 * 3600))
+        #expect(d.departureTime == "--:--" && d.arrivalTime == "--:--")
+        #expect(d.countdownText == "Landed" && d.nightMapTitle == "Landed")
+        #expect(d.arrivalDayMark == nil)
+        // The landing time then redraws the card.
+        var known = pushed
+        known.actualOn = now
+        #expect(!known.looksLike(pushed))
+    }
+
+    @Test func anArrivalWorkedOutReadsAsEstimated() {
+        let before = jetCard(jet(estimated: true))
+        #expect(before.arrivalTime == "est. 19:42")
+        let air = jetCard(jet(.enRoute, off: 5, estimated: true), at: 70)
+        #expect(air.arrivalTime == "est. 19:42")
+        #expect(air.countdownLabel == "Estimated arrival in")
+        #expect(air.nightMapSubtitle == "to FAB, estimated arrival 19:42")
+        #expect(air.spokenEnd(departure: false) == "Arrives FAB 19:42, Estimated")
+        // The distance and the speed moved it off the plan.
+        var moved = jet(.enRoute, off: 40)
+        moved.estimatedIn = moved.scheduledIn!.addingTimeInterval(40 * 60)
+        #expect(jetCard(moved, at: 110).arrivalTime == "est. 20:22")
+    }
+
+    /// A plan is not a schedule: 40 minutes after it is neither late nor on time, and nothing turns green.
+    @Test func aPrivateFlightIsNeverLateNorOnTime() {
+        var f = jet(.enRoute, off: 40)
+        f.estimatedIn = f.scheduledIn!.addingTimeInterval(50 * 60)
+        let d = jetCard(f, at: 110)
+        #expect(d.departureDelay == nil && d.arrivalDelay == nil)
+        #expect(d.statusText == "In the Air" && d.level == .onTime)
+        #expect(d.scheduledDeparture == nil && d.scheduledArrival == nil)
+        #expect(d.levelColor == ActivityPalette.secondary && d.keylineColor == ActivityPalette.secondary)
+        #expect(!d.showsDelayPill)
+        var gone = f
+        gone.status = .canceled
+        #expect(jetCard(gone).levelColor == ActivityPalette.canceled && jetCard(gone).showsDelayPill)
+    }
+
+    /// A plan or an estimate that went by says nothing of what happens.
+    @Test func aPastPlanDoesNotSayDeparting() {
+        let late = jetCard(jet(), at: 90)
+        #expect(late.countdownLabel == "Scheduled" && late.countdownText == "18:42")
+        let long = jetCard(jet(.enRoute, off: 0, estimated: true), at: 200)
+        #expect(long.countdownLabel == "In the Air" && long.countdownText == "In the Air" && long.countdownIsAWord)
+        var boarding = jetCard(jet(), at: 50)
+        boarding.state.boardingAt = now
+        #expect(boarding.phase == .scheduled)
+    }
+
+    /// Attributes and states written before private flights existed still decode.
+    @Test func olderAttributesAndStatesDecode() throws {
+        let old = #"{"flightId":"6F1B2C3D-0000-4000-8000-000000000084","ident":"AF84","originIata":"CDG","destinationIata":"SFO"}"#
+        let a = try JSONDecoder().decode(FlightActivityAttributes.self, from: Data(old.utf8))
+        #expect(a.isPrivate == nil)
+        #expect(FlightActivityDisplay(a, State(status: .scheduled)).ident == "AF 84")
+        #expect(FlightActivityAttributes.from(flight(), lookup: { _ in nil }).isPrivate == nil)
+        let s = State.from(jet(.landed, off: 5, on: 120), now: now)
+        #expect(try JSONDecoder().decode(State.self, from: JSONEncoder().encode(s)) == s)
+        #expect(!s.looksLike(State.from(jet(.landed, off: 5, on: 130), now: now)))
+        // An airline flight's state stays the backend's.
+        var airline = flight(status: .enRoute, outIn: -1)
+        airline.actualOff = now
+        #expect(State.from(airline, now: now).actualOff == nil)
+    }
+
+    /// The registration, the route and the times can be edited until take-off: the card starts again with them.
+    @Test func anEditedPrivateFlightGetsANewCard() async {
+        let host = FakeActivityHost(), id = UUID()
+        let c = await controller(host)
+        await c.sync([jet(id: id)])
+        let first = host.running().first?.id
+        await c.sync([jet(id: id)])
+        #expect(host.running().map(\.id) == [first])
+        await c.sync([jet(registration: "F-HTYM", id: id)])
+        #expect(host.running().count == 1 && host.running().first?.id != first)
+        #expect(host.running().first?.attributes?.ident == "F-HTYM")
+    }
+
+    /// The airports may not be loaded yet, so a time zone is no edit; and nothing is edited once it left.
+    @Test func onlyAnEditStartsAPrivateCardAgain() async {
+        let id = UUID()
+        for f in [jet(id: id), jet(.enRoute, off: 5, id: id)] {
+            let host = FakeActivityHost()
+            var held = FlightActivityAttributes.from(f, lookup: Self.place)
+            held.originTimeZone = "Europe/Zurich"
+            if f.status == .enRoute { held.ident = "F-HTYM" }
+            host.seed(.init(id: "held", flightId: id, attributes: held, state: .from(f, now: now)))
+            let c = await controller(host)
+            await c.sync([f])
+            #expect(host.running().map(\.id) == ["held"])
+        }
+    }
+
     // MARK: Content state
 
     @Test func contentStateFromFlight() {
@@ -531,7 +683,7 @@ import Testing
     func start(attributes: FlightActivityAttributes, state: FlightActivityAttributes.ContentState) throws -> String {
         started.append(attributes)
         let id = "activity-\(started.count)"
-        live.append(.init(id: id, flightId: attributes.flightId, ownerId: attributes.ownerId, state: state))
+        live.append(.init(id: id, flightId: attributes.flightId, ownerId: attributes.ownerId, attributes: attributes, state: state))
         return id
     }
 
