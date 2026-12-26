@@ -1,5 +1,5 @@
 # Board
-<!-- board v1 prefix:FL next:55 -->
+<!-- board v1 prefix:FL next:56 -->
 
 ## Roadmap
 
@@ -83,6 +83,7 @@
 - FL-47 P3 Nom de ville des aéroports partout (Milan au lieu de Ferno), comme dans la recherche
 
 ## Done
+- FL-55 P2 Pages retards et avions : textes restés en anglais en français `since:2026-12-26` `done:2026-12-26`
 - FL-54 P2 Page retards et page avions : statistiques utiles en plus `since:2026-12-26` `done:2026-12-26`
 - FL-53 P2 Cartes du Passport : seulement les chiffres principaux `since:2026-12-26` `done:2026-12-26`
 - FL-52 P2 Cartes du Passport : deux lignes au plus `since:2026-12-26` `done:2026-12-26`

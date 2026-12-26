@@ -75,6 +75,37 @@
     "Longest run without a late arrival": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Plus longue série sans retard"}}}},
     "First flight on each type": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Premier vol par modèle"}}}},
     "Other": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Autres"}}}},
+    "late": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"de retard"}}}},
+    "early": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"d'avance"}}}},
+    "on time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"à l'heure"}}}},
+    "net arrival time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"bilan à l'arrivée"}}}},
+    "late departures": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"départs en retard"}}}},
+    "late arrivals": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"arrivées en retard"}}}},
+    "total": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"au total"}}}},
+    "Flown again": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Déjà repris"}}}},
+    "Return trips": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Retours à bord"}}}},
+    "%lld years": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld ans"}}}},
+    "%lld months": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld mois"}}}},
+    "%lld times": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld fois"}}}},
+    "1 time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"1 fois"}}}},
+    "%@ old": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%@"}}}},
+    "%@s": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Ann. %@"}}}},
+    "%@ hours": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%@ heures"}}}},
+    "1 minute": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"1 minute"}}}},
+    "%lld minutes": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld minutes"}}}},
+    " total aircraft": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":" modèles d'avions"}}}},
+    " aircraft": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":" modèle d'avion"}}}},
+    "Time flown": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Durée"}}}},
+    "PRIVATE": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"PRIVÉ"}}}},
+    "Business jet": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Jet d'affaires"}}}},
+    "tails": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"appareils"}}}},
+    "years": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"années"}}}},
+    "routes": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"trajets"}}}},
+    "Number %lld, %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Numéro %1$lld, %2$@"}}}},
+    "%@ spent waiting on late arrivals.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%@ perdues à attendre des arrivées en retard."}}}},
+    "Longest wait: %@ late": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Plus longue attente : %@ de retard"}}}},
+    "%lld departures with times": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld départs avec horaires"}}}},
+    "%@, %@ lost, %lld of %lld flights late": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@, %2$@ de retard, %3$lld vols sur %4$lld"}}}},
     "Premium Economy": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Économie premium"}}}},
     "%lld ILS outages": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld pannes d'ILS"}}}},
     "%lld runway closures": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld pistes fermées"}}}},
@@ -1229,7 +1260,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "15 min de retard"
+            "value": "+15 min"
           }
         }
       }
@@ -1309,7 +1340,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "30 min de retard"
+            "value": "+30 min"
           }
         }
       }
@@ -1339,7 +1370,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "45 min+ de retard"
+            "value": "+45 min"
           }
         }
       }
@@ -9809,7 +9840,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "À venir"
+            "value": "Vue vers l'avant"
           }
         }
       }
@@ -10649,7 +10680,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avions les plus récents"
+            "value": "Avion le plus récent"
           }
         }
       }
@@ -11759,7 +11790,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avions les plus anciens"
+            "value": "Avion le plus ancien"
           }
         }
       }

@@ -6,16 +6,16 @@ import FlightCore
 enum AircraftStatsCopy {
     /// "7 months" under a year, else "29 years"; singular for one.
     static func ageCopy(months: UInt32) -> String {
-        if months < 12 { return months == 1 ? "1 month" : "\(months) months" }
+        if months < 12 { return months == 1 ? Format.words("1 month") : Format.words("\(Int(months)) months") }
         let years = months / 12
-        return years == 1 ? "1 year" : "\(years) years"
+        return years == 1 ? Format.words("1 year") : Format.words("\(Int(years)) years")
     }
 
     /// "7 months old".
-    static func ageOld(months: UInt32) -> String { ageCopy(months: months) + " old" }
+    static func ageOld(months: UInt32) -> String { Format.words("\(ageCopy(months: months)) old") }
 
     /// "1990s" for each of the core's decades, in its order.
-    static func decadeLabels(_ decades: [DecadeCount]) -> [String] { decades.map { "\($0.decade)s" } }
+    static func decadeLabels(_ decades: [DecadeCount]) -> [String] { decades.map { Format.words("\(String($0.decade))s") } }
 
     /// Ages need delivery dates: the core gives no median without facts, and every age section hides.
     static func showsAges(_ s: AircraftStats) -> Bool { s.medianAgeMonths != nil && s.newest != nil }
@@ -29,12 +29,12 @@ enum AircraftStatsCopy {
     /// "8 flights · 90 hours" (hours rounded half up).
     static func flightsAndHours(_ t: TypeTally) -> String {
         let hours = (t.minutes + 30) / 60
-        return "\(PassportFacts.count(t.flights)) \(t.flights == 1 ? "flight" : "flights") · "
-            + "\(PassportFacts.count(hours)) \(hours == 1 ? "hour" : "hours")"
+        return flights(t.flights) + " · "
+            + (hours == 1 ? Format.words("1 hour") : Format.words("\(PassportFacts.count(hours)) hours"))
     }
 
     /// "2 flights".
-    static func flights(_ n: UInt32) -> String { "\(PassportFacts.count(n)) \(n == 1 ? "flight" : "flights")" }
+    static func flights(_ n: UInt32) -> String { DelayFacts.flights(Int(n)) }
 
     /// "56% Boeing" from the core's top manufacturer share.
     static func makerChip(_ s: AircraftStats) -> String? {
@@ -50,7 +50,7 @@ enum AircraftStatsCopy {
     /// Delivery day as "6/9/2022" (UTC, the day the fact stores).
     static func deliveryDay(_ seconds: Int64) -> String {
         Date(timeIntervalSince1970: TimeInterval(seconds))
-            .formatted(Date.FormatStyle(date: .numeric, time: .omitted, timeZone: .gmt).locale(Locale(identifier: "en_US")))
+            .formatted(Date.FormatStyle(date: .numeric, time: .omitted, timeZone: .gmt).locale(FlightActivityDisplay.uiLocale))
     }
 
     /// Delivery year, "2022".
@@ -63,7 +63,7 @@ enum AircraftStatsCopy {
     // MARK: Types
 
     enum TypeMetric: String, CaseIterable, Identifiable, RankMetric {
-        case flights = "Flights", time = "Time", distance = "Distance"
+        case flights = "Flights", time = "Time flown", distance = "Distance"
         var id: String { rawValue }
     }
 
@@ -76,7 +76,7 @@ enum AircraftStatsCopy {
         case .time:
             s.typesByMinutes.map { t in
                 RankedBar(id: t.icaoType, label: .code(t.icaoType), value: Int(t.minutes),
-                          caption: PassportFacts.hoursMinutes(t.minutes).map { "\($0.number)\($0.unit)" }.joined(separator: " "))
+                          caption: Format.minutes(Int(t.minutes)))
             }
         case .distance:
             s.typesByDistance.map { RankedBar(id: $0.icaoType, label: .code($0.icaoType), value: Int($0.distanceKm),
@@ -130,7 +130,7 @@ enum AircraftStatsCopy {
 
     /// "Favorite seat", "20D (2 times)".
     static func favoriteSeat(_ s: AircraftStats) -> (title: String, value: String)? {
-        s.favouriteSeat.map { ("Favorite seat", "\($0.seat) (\($0.flights) \($0.flights == 1 ? "time" : "times"))") }
+        s.favouriteSeat.map { ("Favorite seat", "\($0.seat) (\($0.flights == 1 ? Format.words("1 time") : Format.words("\(Int($0.flights)) times")))") }
     }
 
     // MARK: Tails
@@ -369,7 +369,7 @@ struct AircraftRankRow: View {
             Rectangle().fill(Blueprint.navy.opacity(0.12)).frame(height: 1).scaledPadding(.leading, 20)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Number \(place), \(rank.type?.name ?? rank.tally.icaoType), "
+        .accessibilityLabel(Format.words("Number \(place), \(rank.type?.name ?? rank.tally.icaoType)") + ", "
                             + AircraftStatsCopy.flightsAndHours(rank.tally).replacingOccurrences(of: " · ", with: ", "))
     }
 }
@@ -494,7 +494,7 @@ struct FrequentedTailPanel: View {
                     if i > 0 { Rectangle().fill(Theme.blueprintInk.opacity(0.45)).frame(width: 0.75) }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(cell.0), \(cell.1)")
+                .accessibilityLabel(Text(verbatim: "\(UIText.localized(cell.0)), \(cell.1)"))
             }
         }
         .foregroundStyle(Blueprint.ink)
@@ -596,7 +596,7 @@ struct CabinBlueprint: View {
                 let seats = Self.seats(p, abreast: family.plan.layout[0])
                 HStack(alignment: .top, spacing: 14) {
                     HalfSection(family: family, counts: seats.map { PassportFacts.count($0.count) },
-                                shares: seats.map { "\($0.percent)%" }, names: seats.map(\.name))
+                                shares: seats.map { "\($0.percent)%" }, names: seats.map { UIText.localized($0.name) })
                         .frame(maxWidth: 220)
                         .clipped()
                     VStack(alignment: .leading, spacing: 14) {
@@ -660,7 +660,7 @@ struct CabinBlueprint: View {
     /// "PLAN · NARROWBODY TWIN" at the left, the type at the right, over a hairline.
     private var titleBlock: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Plan · \(family.title)").scaledFont(11, weight: .semibold, design: .monospaced).textCase(.uppercase).tracking(0.8)
+            Text("Plan · \(UIText.localized(family.title))").scaledFont(11, weight: .semibold, design: .monospaced).textCase(.uppercase).tracking(0.8)
             Spacer(minLength: 8)
             if let typeName {
                 Text(ui: typeName).scaledFont(11, design: .monospaced).lineLimit(1).minimumScaleFactor(0.7).opacity(0.75)

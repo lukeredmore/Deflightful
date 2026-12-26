@@ -314,7 +314,7 @@ struct ShowMoreButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-        .accessibilityHint(expanded ? "Shows the top \(limit) \(noun) only" : "Shows all \(noun)")
+        .accessibilityHint(expanded ? "Shows the top \(limit) \(UIText.localized(noun)) only" : "Shows all \(UIText.localized(noun))")
     }
 }
 

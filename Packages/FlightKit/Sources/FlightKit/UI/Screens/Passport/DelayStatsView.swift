@@ -105,7 +105,7 @@ struct DelayReportHero: View {
                 .foregroundStyle(DelayInk.soft)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(DelayFacts.spoken(report.lostMinutes)) spent waiting on late arrivals. "
+        .accessibilityLabel(Format.words("\(DelayFacts.spoken(report.lostMinutes)) spent waiting on late arrivals.") + " "
                             + DelayFacts.averageLine(report.averageLateMinutes, late: report.lateArrivals.late))
     }
 
@@ -116,11 +116,12 @@ struct DelayReportHero: View {
             Text("Longest wait")
                 .scaledFont(24, weight: .bold)
                 .foregroundStyle(.white)
-            LEDStrip(parts: [DelayFacts.led(worst.minutes), f.isPrivate ? "PRIVATE" : f.ident.uppercased(), route])
+            LEDStrip(parts: [DelayFacts.led(worst.minutes), f.isPrivate ? UIText.localized("PRIVATE") : f.ident.uppercased(), route])
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Longest wait: \(DelayFacts.spoken(worst.minutes)) late, \(Format.ident(f)), "
-                            + "\(lookup(f.originIcao)?.city ?? f.originIcao) to \(lookup(f.destinationIcao)?.city ?? f.destinationIcao)")
+        .accessibilityLabel(Format.words("Longest wait: \(DelayFacts.spoken(worst.minutes)) late") + ", "
+                            + UIText.localized(Format.ident(f)) + ", "
+                            + Format.words("\(lookup(f.originIcao)?.city ?? f.originIcao) to \(lookup(f.destinationIcao)?.city ?? f.destinationIcao)"))
     }
 
     private var worstAirline: some View {
@@ -197,7 +198,7 @@ struct DelayReportSections: View {
                             .frame(minWidth: 44, alignment: .trailing)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(b.title): \(report.percent(b)) percent, \(report.count(b)) flights")
+                    .accessibilityLabel(Text(verbatim: "\(UIText.localized(b.title)): \(report.percent(b))%, \(DelayFacts.flights(report.count(b)))"))
                 }
             }
         }
@@ -267,7 +268,7 @@ struct DelayReportSections: View {
         VStack(alignment: .leading, spacing: 16) {
             BigFigure(value: report.lateDepartures.of == 0 ? "None" : "\(report.lateDepartures.percent)%",
                       unit: "late departures",
-                      caption: report.lateDepartures.of == 0 ? nil : "\(report.lateDepartures.of) departures with times")
+                      caption: report.lateDepartures.of == 0 ? nil : Format.words("\(report.lateDepartures.of) departures with times"))
             let rows = expanded ? report.airports : Array(report.airports.prefix(Self.shown))
             ForEach(rows) { row in
                 let airport = lookup(row.key)
@@ -385,8 +386,8 @@ struct LateArrivalRow: View {
         }
         .scaledPadding(.vertical, 8)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Format.ident(f)), \(DelayFacts.spoken(late.minutes)) late, "
-                            + "\(origin?.city ?? f.originIcao) to \(destination?.city ?? f.destinationIcao), \(day)")
+        .accessibilityLabel(UIText.localized(Format.ident(f)) + ", " + Format.words("\(DelayFacts.spoken(late.minutes)) late") + ", "
+                            + Format.words("\(origin?.city ?? f.originIcao) to \(destination?.city ?? f.destinationIcao)") + ", " + day)
     }
 
     private var mark: some View {
@@ -395,7 +396,7 @@ struct LateArrivalRow: View {
     }
 
     private var ident: some View {
-        Text(Format.ident(late.flight)).scaledFont(15, weight: .semibold).foregroundStyle(Theme.primary)
+        Text(ui: Format.ident(late.flight)).scaledFont(15, weight: .semibold).foregroundStyle(Theme.primary)
             .lineLimit(1).fixedSize()
     }
 
@@ -440,7 +441,7 @@ enum DelayFacts {
     static func board(_ minutes: Int) -> (value: String, unit: String) {
         if minutes >= 60 {
             let h = minutes / 60
-            return ("\(h)", h == 1 ? "HR" : "HRS")
+            return ("\(h)", UIText.localized(h == 1 ? "HR" : "HRS"))
         }
         return ("\(minutes)", "MIN")
     }
@@ -469,15 +470,15 @@ enum DelayFacts {
     /// "7 hours 25 minutes", "1 minute".
     static func spoken(_ minutes: Int) -> String {
         let h = minutes / 60, m = minutes % 60
-        let hp = h == 1 ? "1 hour" : "\(h) hours"
-        let mp = m == 1 ? "1 minute" : "\(m) minutes"
+        let hp = h == 1 ? Format.words("1 hour") : Format.words("\(String(h)) hours")
+        let mp = m == 1 ? Format.words("1 minute") : Format.words("\(m) minutes")
         if h == 0 { return mp }
         return m == 0 ? hp : "\(hp) \(mp)"
     }
 
     /// The net arrival time as the big figure: "5m" "late", "12m" "early", "0m" "on time".
     static func net(_ minutes: Int) -> (value: String, unit: String) {
-        if minutes == 0 { return ("0m", "on time") }
+        if minutes == 0 { return (Format.englishUI ? "0m" : "0 min", "on time") }
         return (Format.minutes(abs(minutes)), minutes > 0 ? "late" : "early")
     }
 
