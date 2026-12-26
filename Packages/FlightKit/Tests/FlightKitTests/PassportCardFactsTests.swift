@@ -33,7 +33,7 @@ private func privateFlight(_ day: Int, minutes: Int?, status: PastFlightStatus =
 
 @MainActor private func passport(_ s: PassportStore, units: DistanceUnit = .km) -> [CardFact] {
     PassportCardFacts.passport(s.detail, privateFlights: s.privateFlights, units: units,
-                               airport: PassportStore.bundledAirports, airline: { reference.airline($0) })
+                               airport: PassportStore.bundledAirports)
 }
 
 private extension [CardFact] {
@@ -47,16 +47,11 @@ private extension [CardFact] {
 
     private static let full = [flight(1), flight(20), flight(40, "UA100", "KSFO", "KJFK", km: 4_150)]
 
-    @Test func passportFactsOfAFullHistory() async throws {
+    @Test func passportFactsOfAFullHistory() async {
         let facts = passport(await store(Self.full))
-        let united = try #require(reference.airline("UAL")).name
-        #expect(facts.ids == ["countries", "scope", "longest", "route", "airport", "airline"])
+        #expect(facts.ids == ["countries", "longest"])
         #expect(facts["countries"] == "2")
-        #expect(facts["scope"] == "1 / 2")
         #expect(facts["longest"] == "SFO \u{2192} CDG, 8,950 km")
-        #expect(facts["route"] == "SFO \u{2192} CDG, 2 flights")
-        #expect(facts["airport"] == "SFO, 3 visits")
-        #expect(facts["airline"] == "\(united), 3 flights")
     }
 
     @Test func passportFactsInMiles() async {
@@ -64,14 +59,13 @@ private extension [CardFact] {
     }
 
     @Test func oneFlightHasNoRanking() async {
-        #expect(passport(await store([flight(1)])).ids == ["countries", "scope"])
+        #expect(passport(await store([flight(1)])).ids == ["countries"])
     }
 
     @Test func unknownAirportShowsItsCode() async {
         let facts = passport(await store([flight(1, "UA1", "ZZZZ", "KSFO"), flight(9, "UA1", "ZZZZ", "KSFO")]))
-        #expect(facts["route"]?.hasPrefix("ZZZZ \u{2192} SFO") == true)
+        #expect(facts["longest"]?.hasPrefix("ZZZZ \u{2192} SFO") == true)
         #expect(facts["countries"] == "1")
-        #expect(facts["scope"] == nil)
     }
 
     @Test func emptyHistoryHasNoFact() async {
@@ -83,6 +77,7 @@ private extension [CardFact] {
                              privateFlight(3, minutes: 120, status: .canceled), flight(4, minutes: 640)])
         #expect(s.privateFlights == PrivateFlights(count: 2, minutes: 200))
         #expect(passport(s)["private"] == "2, 3h 20m")
+        #expect(passport(s)["longest"] == nil)
     }
 
     @Test func privateFlightWithoutTimeShowsTheCount() async {
@@ -119,35 +114,18 @@ private extension [CardFact] {
         let facts = delays([landed(-5), landed(14), landed(15), landed(nil), landed(nil, status: .canceled),
                             landed(nil, status: .diverted)])
         #expect(facts["onTime"] == "67%")
-        #expect(facts["canceled"] == "1")
-        #expect(facts["diverted"] == "1")
+        #expect(facts.ids == ["onTime", "worst"])
     }
 
-    @Test func worstDelayAndAirline() throws {
-        let facts = delays([landed(192, "AF84", airline: "AFR"), landed(20)])
-        let airFrance = try #require(reference.airline("AFR")).name
-        #expect(facts["worst"] == "AF 84, 3h 12m")
-        #expect(facts["airline"] == "\(airFrance), 3h 12m")
-        #expect(facts["net"] == "3h 32m late")
-    }
-
-    /// A private flight has no airline to blame: the line names the next one, not a blank.
-    @Test func privateLossIsSkipped() throws {
-        let facts = delays([landed(300, "", airline: nil), landed(20)])
-        let united = try #require(reference.airline("UAL")).name
-        #expect(facts["worst"] == "Private, 5h")
-        #expect(facts["airline"] == "\(united), 20m")
+    @Test func worstDelay() {
+        #expect(delays([landed(192, "AF84", airline: "AFR"), landed(20)])["worst"] == "AF 84, 3h 12m")
+        #expect(delays([landed(300, "", airline: nil), landed(20)])["worst"] == "Private, 5h")
     }
 
     /// An import keeps the airline of a flight whose number it cannot read: the line names the airline.
     @Test func worstDelayWithoutNumberNamesTheAirline() throws {
         let airFrance = try #require(reference.airline("AFR")).name
         #expect(delays([landed(192, "", airline: "AFR")])["worst"] == "\(airFrance), 3h 12m")
-    }
-
-    @Test func netEarlyAndZero() {
-        #expect(delays([landed(-70)])["net"] == "1h 10m early")
-        #expect(delays([landed(-10), landed(10)])["net"] == nil)
     }
 
     @Test func nothingLate() {
@@ -166,37 +144,21 @@ private extension [CardFact] {
         return f
     }
 
-    @Test func percentsAddUpTo100() {
-        #expect(PassportCardFacts.wholePercents([1, 1, 1]) == [34, 33, 33])
-        #expect(PassportCardFacts.wholePercents([2, 0, 1]) == [67, 0, 33])
-        #expect(PassportCardFacts.wholePercents([0, 0, 0]) == [0, 0, 0])
-    }
-
     @Test func aircraftFactsOfAFullHistory() async {
         let s = await store([
             aboard(1, reg: "F-GSQA", seat: "23A", at: .window, in: .economy, minutes: 640),
             aboard(9, reg: "F-GSQA", seat: "23A", at: .window, in: .economy, minutes: 640),
             aboard(20, "A320", at: .aisle, km: 900, minutes: 90),
         ])
-        let facts = PassportCardFacts.aircraft(s.aircraft, units: .km)
-        #expect(facts.ids == ["time", "distance", "types", "tail", "seat", "positions", "class"])
+        let facts = PassportCardFacts.aircraft(s.aircraft)
+        #expect(facts.ids == ["time", "seat"])
         #expect(facts["time"] == "21h 20m")
-        #expect(facts["distance"] == "17,900 km")
-        #expect(facts["types"] == "2")
-        #expect(facts["tail"] == "F-GSQA, 2 flights")
         #expect(facts["seat"] == "23A, 2 flights")
-        #expect(facts["positions"] == "67% / 0% / 33%")
-        #expect(facts["class"] == "Economy")
-    }
-
-    @Test func classTieTakesTheHigher() async {
-        let s = await store([aboard(1, in: .economy), aboard(9, in: .business)])
-        #expect(PassportCardFacts.aircraft(s.aircraft, units: .km)["class"] == "Business")
     }
 
     @Test func bareAircraftHasNoFact() async {
         let s = await store([aboard(1, km: 0)])
-        #expect(PassportCardFacts.aircraft(s.aircraft, units: .km).isEmpty)
+        #expect(PassportCardFacts.aircraft(s.aircraft).isEmpty)
     }
 
     // MARK: Words and drawing
@@ -216,10 +178,10 @@ private extension [CardFact] {
     }
 
     private static let two = [CardFact(id: "countries", label: "Countries", value: "2"),
-                              CardFact(id: "airport", label: "Top airport", value: "SFO, 3 visits")]
+                              CardFact(id: "seat", label: "Favorite seat", value: "23A, 2 flights")]
 
     @Test func spokenReadsLabelThenValue() {
-        #expect(PassportCardFacts.spoken(Self.two) == "Countries, 2. Top airport, SFO, 3 visits")
+        #expect(PassportCardFacts.spoken(Self.two) == "Countries, 2. Favorite seat, 23A, 2 flights")
     }
 
     #if os(macOS)

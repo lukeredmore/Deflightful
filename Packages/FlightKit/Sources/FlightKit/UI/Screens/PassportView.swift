@@ -199,8 +199,9 @@ public struct PassportView: View {
                     YearPassportBanner(year: year, isNew: year == Self.year(of: now)) { onOpen(.yearPassport(year)) }
                 }
                 PassportCard(stats: stats, year: store.year, units: units, facts: PassportCardFacts.passport(
-                    store.detail, privateFlights: store.privateFlights, units: units.distance, airport: lookup,
-                    airline: { reference.airline($0) })) { onOpen(.passport) }
+                    store.detail, privateFlights: store.privateFlights, units: units.distance, airport: lookup)) {
+                    onOpen(.passport)
+                }
                     .fullPageSource(.passport)
                 // No known arrival time: nothing to say about delays, not "0 minutes lost".
                 if store.delayReport.withTimes > 0 {
@@ -211,7 +212,7 @@ public struct PassportView: View {
                 if let most = store.aircraft.mostFlown {
                     AircraftCard(typeCode: most.icaoType, type: store.mostFlownType, airline: store.mostFlownAirline,
                                  count: Int(most.flights),
-                                 facts: PassportCardFacts.aircraft(store.aircraft, units: units.distance)) {
+                                 facts: PassportCardFacts.aircraft(store.aircraft)) {
                         onOpen(.aircraftStats)
                     }
                         .fullPageSource(.aircraftStats)

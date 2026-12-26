@@ -19,11 +19,11 @@ extension ComponentSnapshotTests {
             return VStack(spacing: 12) {
                 PassportCard(stats: store.stats, units: Units(distance: units), facts: PassportCardFacts.passport(
                     store.detail, privateFlights: store.privateFlights, units: units,
-                    airport: PassportStore.bundledAirports, airline: { reference.airline($0) }))
+                    airport: PassportStore.bundledAirports))
                 DelaysCard(report: store.delayReport,
                            facts: PassportCardFacts.delays(store.delayReport, airline: { reference.airline($0) }))
                 AircraftCard(typeCode: most.icaoType, type: store.mostFlownType, airline: store.mostFlownAirline,
-                             count: Int(most.flights), facts: PassportCardFacts.aircraft(store.aircraft, units: units))
+                             count: Int(most.flights), facts: PassportCardFacts.aircraft(store.aircraft))
             }
             .padding(16)
             .environment(\.brandAssets, service)

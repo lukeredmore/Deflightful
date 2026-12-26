@@ -1,5 +1,5 @@
 # Board
-<!-- board v1 prefix:FL next:52 -->
+<!-- board v1 prefix:FL next:53 -->
 
 ## Roadmap
 
@@ -83,6 +83,7 @@
 - FL-47 P3 Nom de ville des aéroports partout (Milan au lieu de Ferno), comme dans la recherche
 
 ## Done
+- FL-52 P2 Cartes du Passport : deux lignes au plus `since:2026-12-26` `done:2026-12-26`
 - FL-49 P2 Cartes du Passport plus fournies (passeport, retards, avion) `since:2026-12-25` `done:2026-12-25`
 - FL-33 P0 Correctifs P0 S1, S2, B2 (suppression Passeport, Annuler après arrière-plan, objectif de statut) `since:2026-12-11` `done:2026-12-23`
 - FL-45 P2 Tests Swift qui expirent sous charge du simulateur `since:2026-12-22` `done:2026-12-23`

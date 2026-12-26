@@ -2,6 +2,20 @@
 
 Date: 2026-12-25. Owner approved the design in chat the same day. Board: FL-49.
 
+## Revision, 2026-12-26: two lines a card
+
+After using the build on an iPhone, the owner found too much data on the three cards. Each card now has two
+lines at most, and this section replaces the tables and rule 5 below:
+
+| Card | Lines |
+| --- | --- |
+| Passport | Countries; Longest flight, or Private flights when there is one |
+| Delays | On time; Worst delay |
+| Aircraft | Time on this type; Favorite seat |
+
+The other figures stay on the page each card opens. Private flights are counted on no other screen, so
+their line takes the place of the longest flight. The conditions of each remaining line do not change.
+
 ## Why
 
 The Passport tab has three cards (passport, delays, most flown aircraft). The owner wants many more
