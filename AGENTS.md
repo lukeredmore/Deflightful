@@ -51,5 +51,6 @@ Contract files under `supabase/functions/*/contract/` are written by the functio
 - Draw an aircraft in profile, in lines, in vectors or in 3D, on any screen, share image or export. The owner refused it (2026-12-23). An aircraft is always the photoreal side view: `AircraftImage`, or `AircraftTail` for its tail.
 - Turn on a paid provider, deploy, or change the hosted Supabase project without the owner's explicit yes.
 - Install or resign the app onto a physical device (via `xcodebuild`, `devicectl`, or `ios-resign`) without the owner's explicit confirmation; device updates are handled automatically by the dotfiles `repo-sync` + `ios-resign` process when `main` updates.
+- Edit files, switch branches, or commit directly in the primary `Deflightful` checkout (`main`); keep it clean on `main` for automatic `repo-sync` + `ios-resign` updates and do all development in linked git worktrees (e.g. `git worktree add -b <branch> ~/.gemini/antigravity/worktrees/Deflightful/<name> origin/main`).
 - Add analytics, tracking or any SDK that sends usage data.
 - Hand-edit generated files: `Packages/FlightCoreFFI`, the WASM packages, the seed migrations built from `supabase/seed/*.csv`.
