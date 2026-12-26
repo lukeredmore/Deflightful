@@ -2,6 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import type { AeroFlight } from "../_shared/aeroapi_types.ts";
 import {
   fakeVerifier,
+  insertPrivateFlight,
   makeUser,
   test,
   testDb,
@@ -375,3 +376,22 @@ test(
     assert(warns.some((w) => w.includes("ZZTZ") && w.includes("UTC")));
   },
 );
+
+test(db, "a route search never answers a private flight", async () => {
+  const user = await makeUser(db);
+  const { id } = await insertPrivateFlight(db, user);
+  trackRoute("KAUS", "KDEN", "2026-11-03");
+  const put = await db.from("route_cache").upsert({
+    origin_icao: "KAUS",
+    destination_icao: "KDEN",
+    date: "2026-11-03",
+    provider_ids: [`private:${id}`],
+    fetched_at: NOW.toISOString(),
+  }, { onConflict: "origin_icao,destination_icao,date" });
+  if (put.error) throw put.error;
+  const res = await handler(
+    post(user, { origin: "KAUS", destination: "KDEN", date: "2026-11-03" }),
+    deps(),
+  );
+  assertEquals(await res.json(), { flights: [] });
+});

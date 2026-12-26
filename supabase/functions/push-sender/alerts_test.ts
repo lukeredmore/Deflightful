@@ -3,12 +3,15 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { exportPKCS8, generateKeyPair } from "npm:jose@5";
 import {
+  insertPrivateFlight,
   makeUser,
   test,
   testDb,
   trackFlightId,
   userClient,
 } from "../_shared/test_util.ts";
+import type { SmsHookDeps } from "../_shared/sms_alerts.ts";
+import { connectionsOf } from "./connections.ts";
 import { type ApnsConfig, handler, mutedBy } from "./handler.ts";
 
 const db = await testDb();
@@ -121,7 +124,12 @@ async function follower(flightId: string, prefs?: Record<string, boolean>) {
   return { user: u, alert, la };
 }
 
-async function call(flightId: string, eventId: string, apns = fakeApns()) {
+async function call(
+  flightId: string,
+  eventId: string,
+  apns = fakeApns(),
+  sms?: SmsHookDeps,
+) {
   const res = await handler(
     new Request("http://localhost/push-sender", {
       method: "POST",
@@ -133,6 +141,7 @@ async function call(flightId: string, eventId: string, apns = fakeApns()) {
       config: () => CFG,
       serviceKey: () => SERVICE_KEY,
       fetchFn: apns.fn,
+      sms,
       now: () => new Date("2026-11-03T21:00:00Z"),
     },
   );
@@ -504,3 +513,86 @@ test(db, "a malformed program is refused", async () => {
   const none = await callProgram(crypto.randomUUID(), PROGRAM);
   assertEquals(none.status, 404);
 });
+
+// MARK: Private flights
+
+test(
+  db,
+  "a private flight's alert is pushed to its owner and never sent as a text",
+  async () => {
+    const texts: string[] = [];
+    const sms: SmsHookDeps = {
+      db,
+      enabled: () => true,
+      sender: {
+        send: (_to, text) => {
+          texts.push(text);
+          return Promise.resolve({ ok: true });
+        },
+      },
+    };
+    const owner = await makeUser(db);
+    const mine = await insertPrivateFlight(db, owner, { status: "canceled" });
+    const airline = await makeFlight({ status: "canceled" });
+    const phone = await db.from("sms_alerts").insert({
+      user_id: owner,
+      phone_e164: `+1415${
+        String(Math.floor(Math.random() * 1e7)).padStart(7, "0")
+      }`,
+      verified_at: new Date().toISOString(),
+      enabled: true,
+    });
+    if (phone.error) throw phone.error;
+    const f = await db.from("user_flights").insert({
+      user_id: owner,
+      flight_id: airline.id,
+    });
+    if (f.error) throw f.error;
+    const alert = newToken(), la = newToken();
+    const t = await db.from("push_tokens").insert([
+      { user_id: owner, token: alert, kind: "alert" },
+      { user_id: owner, token: la, kind: "live_activity", flight_id: mine.id },
+    ]);
+    if (t.error) throw t.error;
+
+    const changes: Changes = { status: ["scheduled", "canceled"] };
+    const own = await call(
+      mine.id,
+      await makeEvent(mine.id, "cancel", changes),
+      fakeApns(),
+      sms,
+    );
+    assertEquals(own.out.kinds, ["cancel"]);
+    assertEquals(own.apns.calls.map((c) => c.token).sort(), [alert, la].sort());
+    assertEquals(texts, []);
+
+    // The same account and switch, on an airline flight: the text goes.
+    await call(
+      airline.id,
+      await makeEvent(airline.id, "cancel", changes),
+      fakeApns(),
+      sms,
+    );
+    assertEquals(texts.length, 1);
+  },
+);
+
+test(
+  db,
+  "a private flight is never part of a connection",
+  async () => {
+    // AF 84 now lands at 10:15Z, 45 minutes before a private flight leaves SFO.
+    const airline = await makeFlight({ estimated_in: "2026-11-04T10:15:00Z" });
+    const u = await follower(airline.id);
+    const mine = await insertPrivateFlight(db, u.user, {
+      origin_icao: "KSFO",
+      destination_icao: "KORD",
+      scheduled_out: "2026-11-04T11:00:00Z",
+      scheduled_in: "2026-11-04T15:15:00Z",
+    });
+    for (const id of [airline.id, mine.id]) {
+      const row = await db.from("flights").select("*").eq("id", id).single();
+      assertEquals(await connectionsOf(db, row.data), []);
+    }
+  },
+);

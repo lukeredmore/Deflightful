@@ -2,6 +2,7 @@
 // created with the first follower and released with the last.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { AeroApi } from "./aeroapi.ts";
+import { isPrivateFlight } from "./visible_flight.ts";
 
 export type AlertApi = Pick<AeroApi, "createAlert" | "deleteAlert">;
 // A null AlertApi means the status provider has no webhook (STATUS_PROVIDER other than aeroapi): no
@@ -9,6 +10,7 @@ export type AlertApi = Pick<AeroApi, "createAlert" | "deleteAlert">;
 
 interface FlightRef {
   id: string;
+  owner_id: string | null;
   provider_id: string;
   status: string;
   scheduled_out: string | null;
@@ -37,7 +39,7 @@ export async function loadFlight(
 ): Promise<FlightRef | null> {
   const { data, error } = await db.from("flights")
     .select(
-      "id, provider_id, status, scheduled_out, scheduled_in, origin_icao, alert_id",
+      "id, owner_id, provider_id, status, scheduled_out, scheduled_in, origin_icao, alert_id",
     )
     .eq("id", flightId).maybeSingle();
   if (error) throw new Error(`flight read failed: ${error.message}`);
@@ -69,7 +71,8 @@ export async function ensureAlert(
 ): Promise<void> {
   if (!aero) return;
   const flight = await loadFlight(db, flightId);
-  if (!flight || flight.alert_id !== null) return;
+  // No provider hears about a private flight.
+  if (!flight || isPrivateFlight(flight) || flight.alert_id !== null) return;
   if (flight.status === "arrived" || flight.status === "canceled") return;
 
   // AeroAPI alert idents are ICAO: the part of fa_flight_id before the first dash (AFR84-...).
@@ -151,7 +154,10 @@ export async function releaseAlert(
   }
 }
 
-/** Removes one follow, then releases the flight's alert if nobody follows it any more. */
+/**
+ * Removes one follow, then releases the flight's alert if nobody follows it any more. The caller's own
+ * private flight is deleted with its follow: nobody else can have it.
+ */
 export async function unfollow(
   db: SupabaseClient,
   aero: AlertApi | null,
@@ -161,5 +167,10 @@ export async function unfollow(
   const del = await db.from("user_flights").delete()
     .eq("user_id", userId).eq("flight_id", flightId);
   if (del.error) throw new Error(`unfollow failed: ${del.error.message}`);
+  const own = await db.from("flights").delete()
+    .eq("id", flightId).eq("owner_id", userId);
+  if (own.error) {
+    throw new Error(`private flight delete failed: ${own.error.message}`);
+  }
   await releaseAlert(db, aero, flightId);
 }

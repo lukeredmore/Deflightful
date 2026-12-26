@@ -269,7 +269,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     ) {
       const ids = cached.data.provider_ids as string[];
       if (ids.length === 0) return json({ flights: [] });
-      const rows = await db.from("flights").select().in("provider_id", ids);
+      const rows = await db.from("flights").select().in("provider_id", ids)
+        .is("owner_id", null);
       if (rows.error) {
         throw new Error(`flights read failed: ${rows.error.message}`);
       }

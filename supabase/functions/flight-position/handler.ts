@@ -19,6 +19,7 @@ import type {
 import { requireUser, type TokenVerifier } from "../_shared/auth.ts";
 import { ApiError, errorResponse, json } from "../_shared/errors.ts";
 import { checkRate } from "../_shared/limits.ts";
+import { canSee, isPrivateFlight } from "../_shared/visible_flight.ts";
 
 export const POSITION_TTL_SECONDS = 120;
 export const POSITION_MAX_PER_HOUR = 120;
@@ -61,12 +62,17 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         .eq("user_id", userId).eq("flight_id", flightId).maybeSingle(),
     ]);
     if (got.error) throw new Error(`flight read failed: ${got.error.message}`);
-    if (!got.data) throw new ApiError("not_found", 404, "Unknown flight");
+    if (!got.data || !canSee(got.data, userId)) {
+      throw new ApiError("not_found", 404, "Unknown flight");
+    }
     const flight = got.data as Record<string, unknown> & {
       provider_id: string;
       status: string;
     };
-    if (!AIRBORNE.has(flight.status)) return json({ flight });
+    // No provider is asked about a private flight: its owner gets the stored row.
+    if (isPrivateFlight(got.data) || !AIRBORNE.has(flight.status)) {
+      return json({ flight });
+    }
 
     if (follow.error) {
       throw new Error(`follow read failed: ${follow.error.message}`);

@@ -41,6 +41,7 @@ import { connectionsOf } from "./connections.ts";
 import { readProgramAlert } from "../_shared/faa_nas.ts";
 import { smsHook, type SmsHookDeps } from "../_shared/sms_alerts.ts";
 import { forFriends, friendAlertText } from "../_shared/friend_alerts.ts";
+import { isPrivateFlight } from "../_shared/visible_flight.ts";
 import { onwardNotes } from "./sms_onward.ts";
 
 export const SEND_CONCURRENCY = 10;
@@ -107,6 +108,7 @@ type Row = Record<string, unknown>;
 type Flight = AlertFlight & {
   id: string;
   provider_id: string;
+  owner_id?: string | null;
   [k: string]: unknown;
 };
 
@@ -463,16 +465,19 @@ async function deliver(
     const text = alertText(a, flight, copyCtx);
     // Texts (off today): the same alert, to followers who verified a number and turned texts on, or who
     // are on board with in-flight texts on. One text per user and alert (claim_sms).
-    try {
-      await smsHook(ctx.sms, a, text, users, muted, {
-        flightId: flight.id,
-        flight,
-        now: ctx.now ?? new Date(),
-        onward: () => onwardNotes(ctx.db, flight, (icao) => tz(ctx.db, icao)),
-      });
-    } catch (e) {
-      // A text that fails must never stop the push.
-      console.error("sms hook failed", (e as Error).message);
+    // Never for a private flight: a text hands its registration and route to the messaging provider.
+    if (!isPrivateFlight(flight)) {
+      try {
+        await smsHook(ctx.sms, a, text, users, muted, {
+          flightId: flight.id,
+          flight,
+          now: ctx.now ?? new Date(),
+          onward: () => onwardNotes(ctx.db, flight, (icao) => tz(ctx.db, icao)),
+        });
+      } catch (e) {
+        // A text that fails must never stop the push.
+        console.error("sms hook failed", (e as Error).message);
+      }
     }
     const to = tokens.filter((t) => !off.has(t.user_id));
     if (to.length === 0) continue;

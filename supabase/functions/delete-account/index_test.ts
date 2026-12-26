@@ -2,6 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
   fakeVerifier,
+  insertPrivateFlight,
   makeUser,
   test,
   testDb,
@@ -503,4 +504,21 @@ test(db, "an email account ignores the Apple revoker", async () => {
   );
   assertEquals(res.status, 200);
   assertEquals(apple.codes, []);
+});
+
+test(db, "deleting the account deletes its private flights", async () => {
+  const user = await makeUser(db);
+  const followed = await insertPrivateFlight(db, user);
+  const left = await insertPrivateFlight(db, user);
+  const r = await db.from("user_flights").delete().eq("flight_id", left.id);
+  if (r.error) throw r.error;
+  const res = await handler(req(user), {
+    db,
+    aero: fakeAero(),
+    verifier: fakeVerifier,
+  });
+  assertEquals(res.status, 200);
+  const rows = await db.from("flights").select("id")
+    .in("id", [followed.id, left.id]);
+  assertEquals(rows.data, []);
 });

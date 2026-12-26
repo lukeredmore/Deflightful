@@ -3,6 +3,7 @@ import type { PositionRow } from "../_shared/aeroapi_types.ts";
 import { ApiError } from "../_shared/errors.ts";
 import {
   fakeVerifier,
+  insertPrivateFlight,
   loadIndexHandler,
   makeUser,
   test,
@@ -177,3 +178,44 @@ test(db, "flight-position starts without AEROAPI_KEY", async () => {
   const res = await serve(post(null, {}));
   assertEquals(res.status, 401);
 });
+
+test(
+  db,
+  "someone else's private flight answers exactly as an unknown one",
+  async () => {
+    const a = await makeUser(db), b = await makeUser(db);
+    const { id } = await insertPrivateFlight(db, a, { status: "en_route" });
+    const aero = fakeAero();
+    const d = { db, aero, verifier: fakeVerifier };
+    const res = await handler(post(b, { flightId: id }), d);
+    const unknown = await handler(
+      post(b, { flightId: crypto.randomUUID() }),
+      d,
+    );
+    assertEquals([res.status, unknown.status], [404, 404]);
+    assertEquals(await res.text(), await unknown.text());
+    assertEquals(aero.calls, []);
+  },
+);
+
+test(
+  db,
+  "the owner of a private flight gets the stored row, and no provider is asked",
+  async () => {
+    const a = await makeUser(db);
+    const { id } = await insertPrivateFlight(db, a, {
+      status: "en_route",
+      position_lat: 47.25,
+    });
+    const aero = fakeAero();
+    const res = await handler(post(a, { flightId: id }), {
+      db,
+      aero,
+      verifier: fakeVerifier,
+    });
+    assertEquals(res.status, 200);
+    const { flight: f } = await res.json();
+    assertEquals([f.id, f.position_lat], [id, 47.25]);
+    assertEquals(aero.calls, []);
+  },
+);

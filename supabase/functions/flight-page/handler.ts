@@ -19,6 +19,7 @@ import {
   shareUrl,
   TOKEN_RE,
 } from "../_shared/share.ts";
+import { isPrivateFlight } from "../_shared/visible_flight.ts";
 import {
   DEFAULT_APP_URL,
   pickLocale,
@@ -116,11 +117,13 @@ async function load(
     .eq("token_hash", await hashToken(token)).maybeSingle();
   if (share.error) throw new Error(`share read failed: ${share.error.message}`);
   if (!share.data || share.data.revoked_at) return null;
-  const f = await db.from("flights").select(FLIGHT_COLUMNS)
+  const f = await db.from("flights").select(`owner_id, ${FLIGHT_COLUMNS}`)
     .eq("id", share.data.flight_id).maybeSingle();
   if (f.error) throw new Error(`flight read failed: ${f.error.message}`);
-  if (!f.data) return null;
-  const flight = f.data as unknown as FlightRow;
+  const flight = f.data as unknown as
+    | FlightRow & { owner_id: string | null }
+    | null;
+  if (!flight || isPrivateFlight(flight)) return null;
   if (!shareIsOpen(share.data, flight, now)) return null;
 
   const codes = [flight.origin_icao, flight.destination_icao].filter(

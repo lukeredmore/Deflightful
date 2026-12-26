@@ -3,6 +3,7 @@ import { AeroApi, type AeroScheduledFlight } from "../_shared/aeroapi.ts";
 import { ApiError } from "../_shared/errors.ts";
 import {
   fakeVerifier,
+  insertPrivateFlight,
   loadIndexHandler,
   makeUser,
   test as baseTest,
@@ -14,6 +15,7 @@ import {
   cacheKey,
   handler,
   hourOf,
+  overlay,
   toAlternate,
   WINDOW_HOURS,
 } from "./handler.ts";
@@ -311,4 +313,12 @@ test("the contract example matches the handler's answer", async () => {
     JSON.parse(text),
     "contract/alternates.json is out of date: run with UPDATE_CONTRACT=1",
   );
+});
+
+test("a private flight never lends its status to an alternate", async () => {
+  const { id } = await insertPrivateFlight(db, await makeUser(db), {
+    status: "en_route",
+  });
+  const row = { ...toAlternate(schedule[0])!, id: `private:${id}` };
+  assertEquals(await overlay(db, [row]), [row]);
 });

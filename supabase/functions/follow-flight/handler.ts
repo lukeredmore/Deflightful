@@ -9,6 +9,7 @@ import {
   unfollow,
 } from "../_shared/follow.ts";
 import { checkRate } from "../_shared/limits.ts";
+import { canSee } from "../_shared/visible_flight.ts";
 
 export const FOLLOW_MAX_PER_HOUR = 60;
 
@@ -46,7 +47,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       return json({ ok: true });
     }
 
-    if (!(await loadFlight(db, flightId))) {
+    const flight = await loadFlight(db, flightId);
+    if (!flight || !canSee(flight, userId)) {
       throw new ApiError("not_found", 404, "Unknown flight");
     }
     const res = await db.rpc("try_follow", {

@@ -296,6 +296,7 @@ async function sweep(deps: Deps, now: Date) {
       "id, origin_icao, destination_icao, scheduled_out, estimated_out, scheduled_in, estimated_in, user_flights!inner(notify)",
     )
     .eq("user_flights.notify", true)
+    .is("owner_id", null)
     .in("status", ["scheduled", "unknown"])
     .is("actual_out", null)
     .gte(

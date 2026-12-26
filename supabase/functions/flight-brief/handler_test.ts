@@ -64,6 +64,7 @@ function setup(over: Partial<Deps> & { raw?: string } = {}) {
       return Promise.resolve();
     },
     cache,
+    ownsPrivate: () => Promise.resolve(false),
     verifier: {
       auth: {
         getUser: (jwt: string) =>
@@ -274,4 +275,29 @@ test("contract example matches the handler's answer", async () => {
     JSON.parse(text),
     "contract/door_to_door.json is out of date: run with UPDATE_CONTRACT=1",
   );
+});
+
+test("the caller's own private flight never reaches the model", async () => {
+  const asked: string[][] = [];
+  const { deps, log } = setup({
+    ownsPrivate: (user, flight) => {
+      asked.push([user, flight]);
+      return Promise.resolve(true);
+    },
+  });
+  const r = await handler(ask(), deps);
+  assertEquals([r.status, await code(r)], [404, "not_found"]);
+  assertEquals(asked, [["u1", FLIGHT]]);
+  assertEquals([log.model, log.charged, log.puts], [0, 0, 0]);
+  // An airport summary is about no flight.
+  const airport = await handler(
+    post({
+      kind: "airport_summary",
+      subject: "SFO",
+      facts: [{ id: "iata", value: "SFO" }, { id: "wind_knots", value: 9 }],
+    }),
+    deps,
+  );
+  await airport.body?.cancel();
+  assertEquals(asked.length, 1);
 });
