@@ -157,6 +157,8 @@ import FlightImportKit
         ("B6 1234 JFK/BOS", "", "B61234", "JFK", "BOS", .strong),
         ("U2 8017 London Gatwick (LGW) - Geneva (GVA)", "", "U28017", "LGW", "GVA", .strong),
         ("Departure AA 100", "", "AA100", nil, nil, .likely),
+        ("AF 84 SFO ✈ CDG", "", "AF84", "SFO", "CDG", .strong),
+        ("AF 84 SFO ✈︎ CDG", "", "AF84", "SFO", "CDG", .strong),
     ] as [(String, String, String, String?, String?, CalendarFlightMatcher.Strength)])
     func titlesThatAreFlights(title: String, location: String, ident: String, origin: String?, destination: String?,
                               strength: CalendarFlightMatcher.Strength) throws {
@@ -176,11 +178,19 @@ import FlightImportKit
     }
 
     @Test(arguments: ["Lunch with Ana", "Team sync Q3 2026", "Call AF re refund", "Room B2 12", "Gym 6:30",
-                      "Dentist (Dr. ABC)", "SFO", "Pick up kids", "Watch F1 2026", "Flight school open day"])
+                      "Dentist (Dr. ABC)", "SFO", "Pick up kids", "Watch F1 2026", "Flight school open day",
+                      "OUT OF OFFICE — Flight", "Flight Ticket OFFICE"])
     func titlesThatAreNot(title: String) {
         let matches = CalendarFlightMatcher.matches([Self.event(title, start: "2026-05-01T17:00:00Z")],
                                                     isAirport: Self.isAirport, airport: Self.directory.lookup)
         #expect(matches.isEmpty, "\(title)")
+    }
+
+    @Test func uppercaseWordsLikeOfficeDoNotMatchAsOffToIce() throws {
+        let e = Self.event("Flight UA 990", notes: "TICKET OFFICE\nUA 990 SFO → CDG", start: "2026-05-01T17:00:00Z")
+        let m = try #require(CalendarFlightMatcher.matches([e], isAirport: Self.isAirport, airport: Self.directory.lookup).first)
+        #expect(m.flight.origin == "SFO")
+        #expect(m.flight.destination == "CDG")
     }
 
     @Test func notesCarryTheNumberWhenTheTitleSaysFlight() throws {
