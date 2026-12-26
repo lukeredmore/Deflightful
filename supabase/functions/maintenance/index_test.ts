@@ -215,6 +215,7 @@ test(db, "prune: deletes expired rows and reports counts", async () => {
         "route_cache",
         "airport_snapshots",
         "airport_refresh_leases",
+        "push_outbox",
         "flight_events",
       ]
     ) assertEquals(typeof body.pruned[k], "number");

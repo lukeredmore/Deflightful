@@ -39,6 +39,15 @@ Debug builds of the apps already point at `http://127.0.0.1:58321` with the loca
    ```
 
    `APNS_SANDBOX` selects the APNs sandbox for development builds; a wrong value makes APNs refuse every token as `BadDeviceToken`.
+
+   Optional free keys (no paid plan required):
+
+   ```bash
+   # 100 free req/mo fallback for flight status / boards / position
+   supabase secrets set AVIATIONSTACK_KEY=...
+   # Free FAA NOTAMs (developer account at api.faa.gov)
+   supabase secrets set FAA_NOTAM_CLIENT_ID=... FAA_NOTAM_CLIENT_SECRET=...
+   ```
 6. Register the AeroAPI alert callback at FlightAware: `https://<project-ref>.supabase.co/functions/v1/aeroapi-webhook?secret=<WEBHOOK_SECRET>`. The callback has no signature, so the secret in the URL is the gate; rotate it with `WEBHOOK_SECRET_PREVIOUS` (see [provider check](../provider-check.md)).
 
 ## Point the apps at it
@@ -69,7 +78,7 @@ All of these are off or answer "unavailable" until configured, and the apps hide
 
 ## Keep it running
 
-- pg_cron jobs archive landed flights every hour, prune caches nightly, sweep FAA programs every 5 minutes and, for a provider without webhooks, poll followed flights. List them with `select jobname, schedule from cron.job;`.
+- pg_cron jobs archive landed flights every hour, prune caches and delivered `push_outbox` rows (older than 30 days) nightly, sweep FAA programs every 5 minutes and, for a provider without webhooks, poll followed flights. List them with `select jobname, schedule from cron.job;`.
 - `AEROAPI_DAILY_CAP_USD` stops provider calls for the rest of the UTC day once the estimated spend reaches it; cached answers keep being served.
 - No function in `public` is callable by `anon` or `authenticated`; `supabase/tests/archive_test.sql` fails if one becomes so.
 
