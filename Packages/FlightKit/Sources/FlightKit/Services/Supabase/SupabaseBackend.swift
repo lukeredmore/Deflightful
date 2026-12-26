@@ -73,8 +73,12 @@ public final class SupabaseBackend: Sendable {
 
     /// Calls an edge function and decodes its JSON answer with `decode` (the same path the contract
     /// tests use).
+    /// - Parameter conflict: what a 409 means to this function (`private-flight`: too late, or a twin of
+    ///   another flight). Its body says `invalid_request`, which alone reads as an outage; other functions
+    ///   leave it nil and keep their mapping.
     func call<T: Sendable>(_ name: String, method: FunctionInvokeOptions.Method = .post, query: [URLQueryItem] = [],
-                           body: Data? = nil, decode: @Sendable (Data) throws -> T) async throws(APIError) -> T {
+                           body: Data? = nil, conflict: APIError? = nil,
+                           decode: @Sendable (Data) throws -> T) async throws(APIError) -> T {
         let options: FunctionInvokeOptions = if let body {
             FunctionInvokeOptions(method: method, query: query, headers: ["Content-Type": "application/json"], body: body)
         } else {
@@ -84,7 +88,7 @@ public final class SupabaseBackend: Sendable {
         do {
             data = try await client.functions.invoke(name, options: options) { data, _ in data }
         } catch {
-            let mapped = Self.map(error)
+            let mapped = Self.map(error, conflict: conflict)
             Self.log.error("\(name, privacy: .public) failed: \(String(describing: mapped), privacy: .public)")
             throw mapped
         }
@@ -147,7 +151,8 @@ public final class SupabaseBackend: Sendable {
     /// Every failure the client can throw, as the `APIError` the stores understand. `deviceOnline` is the
     /// system path (`Connectivity.devicePathOnline`): a timeout while it says online is `.providerUnavailable`.
     /// Unknown (nil, no monitor yet) keeps the timeout as `.offline`.
-    static func map(_ error: any Error, deviceOnline: Bool? = Connectivity.devicePathOnline) -> APIError {
+    static func map(_ error: any Error, deviceOnline: Bool? = Connectivity.devicePathOnline,
+                    conflict: APIError? = nil) -> APIError {
         switch error {
         case let e as APIError:
             return e
@@ -157,7 +162,9 @@ public final class SupabaseBackend: Sendable {
             return .providerUnavailable
         case let e as FunctionsError:
             switch e {
-            case .httpError(let code, let data): return functionError(status: code, body: data)
+            case .httpError(let code, let data):
+                if code == 409, let conflict { return conflict }
+                return functionError(status: code, body: data)
             case .relayError: return .providerUnavailable
             }
         case let e as PostgrestError:
