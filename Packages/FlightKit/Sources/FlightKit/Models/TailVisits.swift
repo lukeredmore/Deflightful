@@ -17,11 +17,10 @@ public enum TailVisits {
         return earlier.isEmpty ? nil : earlier.count + 1
     }
 
-    /// The history row of the flight itself: same id (a Passport flight), or same number leaving within a day.
+    /// The history row of the flight itself: same id (a Passport flight), or for a private flight its registration and route (`LandedFlights.isArchivedRow`).
     private static func isSame(_ p: PastFlight, _ f: Flight, when: Date?) -> Bool {
         if p.id == f.id { return true }
-        guard let when, p.ident.uppercased() == f.ident.uppercased() else { return false }
-        return abs(p.date.timeIntervalSince(when)) < 86_400
+        return LandedFlights.isArchivedRow(p, of: f, at: when)
     }
 }
 

@@ -94,10 +94,12 @@ import Testing
     @Test func localRowIsReplacedByTheArchivedOne() {
         let f = landedPrivate()
         let local = LandedFlights.pastFlight(f, airport: { _ in nil })
-        var server = local
-        server.id = UUID()
-        server.date = local.date.addingTimeInterval(60)
+        // The server's row, from the archive SQL: its own id, the actual departure, ident '', no airline.
+        var server = PastFlight(id: UUID(), date: f.actualOut!, ident: "", originIcao: "KTEB", destinationIcao: "KVNY",
+                                airline: nil, aircraftType: "GLF6", registration: "N628TS", distanceKm: 3900,
+                                blockMinutes: 280, delayMinutes: 0, source: .archive)
         #expect(LandedFlights.same(local, server))
+        #expect(LandedFlights.same(server, local))
         server.registration = "N999ZZ"
         #expect(!LandedFlights.same(local, server))
     }
@@ -110,5 +112,111 @@ import Testing
         let report = DelayReport.compute([landed], year: nil)
         #expect(report.airlines.isEmpty)
         #expect(report.airlineLosses.isEmpty)
+    }
+}
+
+/// The archived Passport row of a private flight has no ident: it is found by registration, route and time.
+@MainActor @Suite struct PrivateFlightOwnRowTests {
+    static let morning = Date(timeIntervalSince1970: 1_793_000_000)
+    static let tail = "N628TS"
+
+    static func flight(from: String = "KSFO", to: String = "KJFK", at: Date = morning, tail: String = tail,
+                       priv: Bool = true) -> Flight {
+        Flight(providerId: "p", ident: priv ? tail : "AF84", originIcao: from, destinationIcao: to, scheduledOut: at,
+               scheduledIn: at.addingTimeInterval(5 * 3600), registration: tail, status: .arrived,
+               ownerId: priv ? UUID() : nil)
+    }
+
+    /// The row the server archives, built from the SQL: ident '', no airline, no delays, registration kept.
+    static func archived(from: String = "KSFO", to: String = "KJFK", at: Date = morning, tail: String = tail) -> PastFlight {
+        PastFlight(id: UUID(), date: at, ident: "", originIcao: from, destinationIcao: to, airline: nil,
+                   aircraftType: "GLF6", registration: tail, distanceKm: 4150, blockMinutes: 300, delayMinutes: 0,
+                   source: .archive)
+    }
+
+    @Test func archivedRowOfAPrivateFlight() {
+        let f = Self.flight()
+        #expect(LandedFlights.isArchivedRow(Self.archived(), of: f))
+        #expect(LandedFlights.isArchivedRow(Self.archived(at: Self.morning.addingTimeInterval(-300)), of: f))
+        #expect(LandedFlights.isArchivedRow(Self.archived(tail: "n628ts"), of: f))
+        // The same plane back the same day, another plane, a day later: other flights.
+        #expect(!LandedFlights.isArchivedRow(Self.archived(from: "KJFK", to: "KSFO"), of: f))
+        #expect(!LandedFlights.isArchivedRow(Self.archived(tail: "N1"), of: f))
+        #expect(!LandedFlights.isArchivedRow(Self.archived(at: Self.morning.addingTimeInterval(86_400)), of: f))
+    }
+
+    @Test func archivedRowOfAnAirlineFlightKeepsTheNumberRule() {
+        let f = Self.flight(priv: false)
+        var row = Self.archived()
+        row.ident = "af84"
+        #expect(LandedFlights.isArchivedRow(row, of: f))
+        row.date = Self.morning.addingTimeInterval(20 * 3600)
+        #expect(LandedFlights.isArchivedRow(row, of: f))
+        row.ident = "AF85"
+        #expect(!LandedFlights.isArchivedRow(row, of: f))
+        // A row without a number is not an airline flight's row.
+        #expect(!LandedFlights.isArchivedRow(Self.archived(), of: f))
+    }
+
+    @Test func routeHistoryDoesNotCountTheFlightsOwnArchivedRow() {
+        let own = Self.archived()
+        let f = Self.flight()
+        #expect(RouteHistory.compute([own], origin: "KSFO", destination: "KJFK", excluding: f) == nil)
+    }
+
+    @Test func routeHistoryCountsASameDayReturnOnTheSamePlane() {
+        let f = Self.flight()
+        let back = Self.archived(from: "KJFK", to: "KSFO", at: Self.morning.addingTimeInterval(8 * 3600))
+        let h = RouteHistory.compute([Self.archived(), back], origin: "KSFO", destination: "KJFK", excluding: f)
+        #expect(h?.flights == 1)
+        #expect(h?.recent.first?.id == back.id)
+    }
+
+    @Test func tailVisitsDoesNotCountTheFlightsOwnArchivedRow() {
+        let f = Self.flight()
+        // The archive stores the actual departure, a little before the scheduled one the screen holds.
+        let own = Self.archived(at: Self.morning.addingTimeInterval(-300))
+        let older = Self.archived(at: Self.morning.addingTimeInterval(-30 * 86_400))
+        #expect(TailVisits.ordinal(f, past: [own, older]) == 2)
+        #expect(TailVisits.ordinal(f, past: [own]) == nil)
+    }
+
+    private static let airports: [String: Airport] = Dictionary(uniqueKeysWithValues: [("KSFO", "SFO"), ("KJFK", "JFK")].map {
+        ($0.0, Airport(id: $0.0, iata: $0.1, name: $0.1, city: $0.1, country: "US", lat: 0, lon: 0, tz: "UTC"))
+    })
+
+    private func airportCounts(past: [PastFlight], followed: [Flight]) -> [String: Int] {
+        let items = FrequentlyUsed.compute(past: past, followed: followed, reference: .bundled(),
+                                           lookup: { Self.airports[$0] })
+        var out: [String: Int] = [:]
+        for case .airport(let a, let n) in items { out[a.id] = n }
+        return out
+    }
+
+    @Test func frequentlyUsedSkipsAFollowedFlightAlreadyInThePassport() {
+        let counts = airportCounts(past: [Self.archived()], followed: [Self.flight()])
+        #expect(counts["KSFO"] == 1)
+    }
+
+    @Test func frequentlyUsedKeepsASameDayReturn() {
+        let back = Self.flight(from: "KJFK", to: "KSFO", at: Self.morning.addingTimeInterval(8 * 3600))
+        let counts = airportCounts(past: [Self.archived()], followed: [back])
+        #expect(counts["KSFO"] == 2)
+    }
+
+    @Test func passportShowsTheFlightOnceWhenTheServerRowArrives() async {
+        struct History: HistoryService {
+            let rows: [PastFlight]
+            func pastFlights() async throws(APIError) -> [PastFlight] { rows }
+            func export(_ format: ExportFormat) async throws(APIError) -> Data { Data() }
+            func delete(_ id: PastFlight.ID) async throws(APIError) {}
+        }
+        let f = Self.flight()
+        let server = Self.archived(at: Self.morning.addingTimeInterval(90))
+        let store = PassportStore(history: History(rows: [server]), airports: PreviewData.airport)
+        await store.load()
+        store.showLanded([f], now: Self.morning.addingTimeInterval(86_400))
+        #expect(store.flights.count == 1)
+        #expect(store.flights.first?.id == server.id)
     }
 }

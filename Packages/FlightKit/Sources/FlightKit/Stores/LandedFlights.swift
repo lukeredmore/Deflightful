@@ -51,16 +51,29 @@ public enum LandedFlights {
                           departureDelayMinutes: priv ? nil : departure)
     }
 
-    /// True when `a` and `b` are the same flight: same number, same airports, leaving within 12 hours of
-    /// each other. How a landed row finds the archived one that replaces it.
+    /// True when `a` and `b` are the same flight: same number (for a private flight, which has none: same
+    /// registration), same airports, leaving within 12 hours of each other. How a landed row finds the
+    /// archived one that replaces it.
     public static func same(_ a: PastFlight, _ b: PastFlight) -> Bool {
-        key(a.ident) == key(b.ident) && (!a.ident.isEmpty || sameTail(a, b)) && a.originIcao == b.originIcao && a.destinationIcao == b.destinationIcao
-            && abs(a.date.timeIntervalSince(b.date)) < 12 * 60 * 60
+        let sameNumber = key(a.ident) == key(b.ident)
+        let sameAircraft = !a.ident.isEmpty || key(a.registration ?? "") == key(b.registration ?? "")
+        let sameRoute = a.originIcao == b.originIcao && a.destinationIcao == b.destinationIcao
+        return sameNumber && sameAircraft && sameRoute && abs(a.date.timeIntervalSince(b.date)) < 12 * 60 * 60
     }
 
-    /// Private flights have no number to compare: their registration says which plane it was.
-    private static func sameTail(_ a: PastFlight, _ b: PastFlight) -> Bool {
-        key(a.registration ?? "") == key(b.registration ?? "")
+    /// True when `row` is the Passport row of `flight` itself. An airline flight: same number, leaving within
+    /// a day of `when` (default: its departure). A private flight, whose row has no number: same
+    /// registration, same origin and destination (so a return the same day on the same plane is another
+    /// flight), leaving within 12 hours.
+    public static func isArchivedRow(_ row: PastFlight, of flight: Flight, at when: Date? = nil) -> Bool {
+        guard let time = when ?? flight.actualOut ?? flight.scheduledOut ?? flight.estimatedOut else { return false }
+        let gap = abs(row.date.timeIntervalSince(time))
+        guard flight.isPrivate else { return key(row.ident) == key(flight.ident) && gap < 86_400 }
+        guard row.ident.isEmpty, let tail = flight.registration, !tail.isEmpty else { return false }
+        return key(row.registration ?? "") == key(tail)
+            && row.originIcao.uppercased() == flight.originIcao.uppercased()
+            && row.destinationIcao.uppercased() == flight.destinationIcao.uppercased()
+            && gap < 12 * 60 * 60
     }
 
     private static func key(_ ident: String) -> String {

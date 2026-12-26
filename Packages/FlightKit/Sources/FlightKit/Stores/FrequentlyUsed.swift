@@ -45,13 +45,7 @@ public enum FrequentlyUsed {
         }
         for f in followed where f.status != .canceled {
             let date = f.scheduledOut ?? f.estimatedOut ?? f.actualOut ?? f.scheduledIn ?? f.estimatedIn
-            let ident = f.ident.uppercased()
-            // A private flight is archived with no ident: its registration says which one it was.
-            let tail = f.registration?.uppercased()
-            if let date, flown.contains(where: {
-                (f.isPrivate ? $0.ident.isEmpty && $0.registration?.uppercased() == tail : $0.ident.uppercased() == ident)
-                    && abs($0.date.timeIntervalSince(date)) < 86_400
-            }) {
+            if date != nil, flown.contains(where: { LandedFlights.isArchivedRow($0, of: f, at: date) }) {
                 continue
             }
             let airline = reference.airline(for: f)

@@ -30,9 +30,8 @@ struct RouteHistory: Equatable, Sendable {
     }
 
     private static func isSameFlight(_ p: PastFlight, _ f: Flight?) -> Bool {
-        guard let f, p.ident.uppercased() == f.ident.uppercased(),
-              let out = f.scheduledOut ?? f.estimatedOut ?? f.actualOut else { return false }
-        return abs(p.date.timeIntervalSince(out)) < 86_400
+        guard let f else { return false }
+        return LandedFlights.isArchivedRow(p, of: f, at: f.scheduledOut ?? f.estimatedOut ?? f.actualOut)
     }
 
     /// "SFO → CDG", in the direction of the flight on screen.
