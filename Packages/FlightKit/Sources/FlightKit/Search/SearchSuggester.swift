@@ -22,6 +22,8 @@ public struct KnownFlight: Sendable, Hashable {
     public var registration: String?
     public var seat: String?
     public var bookingCode: String?
+    /// A followed private flight: `ident` is its registration, not a flight number.
+    public var isPrivate = false
 
     public init(id: UUID? = nil, ident: String, origin: String, destination: String, date: Date?, followed: Bool,
                 airline: String? = nil, aircraft: String? = nil, registration: String? = nil, seat: String? = nil,
@@ -35,6 +37,7 @@ public struct KnownFlight: Sendable, Hashable {
         self.init(id: f.id, ident: f.ident, origin: f.originIcao, destination: f.destinationIcao,
                   date: f.scheduledOut, followed: true, airline: f.operator, aircraft: f.aircraftType,
                   registration: f.registration)
+        isPrivate = f.isPrivate
     }
 
     public init(_ f: PastFlight) {
@@ -565,10 +568,12 @@ public struct SearchSuggester: Sendable {
     }
 
     /// The user's own flights the whole text finds. A flight number is left to the rows above, which
-    /// search it.
+    /// search it; a private flight, whose registration can read as one ("N628"), is not among those.
     private func mineRows(_ q: String, known: KnownFlights) -> [Scored] {
-        guard q.count > 2, FlightNumber(q.filter { $0 != " " }) == nil else { return [] }
-        return known.matching(q, limit: SearchSuggestions.Kind.mine.limit).enumerated().map { rank, k in
+        guard q.count > 2 else { return [] }
+        let isNumber = FlightNumber(q.filter { $0 != " " }) != nil
+        let found = known.matching(q, limit: SearchSuggestions.Kind.mine.limit).filter { !isNumber || $0.isPrivate }
+        return found.enumerated().map { rank, k in
             Scored(kind: .mine, item: .mine(k), score: 640 - rank, tie: "")
         }
     }

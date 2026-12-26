@@ -21,7 +21,10 @@ struct KnownFlights: Sendable {
         }
         airports = Set(known.flatMap { [$0.origin, $0.destination] })
         guard let suggester, !known.isEmpty else { words = PrefixIndex([]); numbers = PrefixIndex([]); return }
-        numbers = PrefixIndex(flights.enumerated().flatMap { i, f in suggester.identForms(f.ident).map { ($0, i) } })
+        // A registration is no flight number to look up: a private flight is found by its words.
+        numbers = PrefixIndex(flights.enumerated().filter { !$0.element.isPrivate }.flatMap { i, f in
+            suggester.identForms(f.ident).map { ($0, i) }
+        })
         var pairs: [(key: String, id: Int)] = []
         var places: [String: [String]] = [:]
         let locales = PlaceBook.countryLocales()
@@ -48,7 +51,7 @@ struct KnownFlights: Sendable {
         var out: [String] = []
         let ident = SearchText.fold(f.ident).filter { $0 != " " }
         if !ident.isEmpty { out += [ident, String(ident.drop { !$0.isNumber })] }
-        let code = FlightNumber(ident)?.code
+        let code = f.isPrivate ? nil : FlightNumber(ident)?.code
         if let line = f.airline.flatMap({ suggester.airline(code: $0) ?? suggester.airline(named: $0)?.airline })
             ?? code.flatMap({ suggester.airline(code: $0) }) {
             out += SearchText.words(SearchText.fold(line.name)).map(String.init) + [line.id.lowercased(), line.iata?.lowercased()].compactMap { $0 }

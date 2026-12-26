@@ -299,6 +299,7 @@ struct RootTabView: View {
                             onOpen: { flight in showSearch = false; home.open(flight: flight) },
                             onOpenKnown: { flight in showSearch = false; home.open(known: flight) },
                             onPlan: { home.followLater.add([$0]) }, planned: Set(home.followLater.items.map(\.id)),
+                            privateFlights: env.privateFlights,
                             query: search.pending(searchQuery), onQueryRun: { search.ran($0) })
                     .environment(\.units, units)
             }
@@ -526,10 +527,13 @@ private struct SearchSheet: View {
     var onOpenKnown: (KnownFlight) -> Void
     var onPlan: (UpcomingFlight) -> Void
     var planned: Set<UpcomingFlight.ID>
+    var privateFlights: any PrivateFlightService
     /// Run once when given (Siri, Shortcuts, a search link).
     var query: String?
     /// Told which query ran, so a fold that presents the sheet again does not run it over the typed text.
     var onQueryRun: (String) -> Void
+    /// The Private Flight sheet's first registration while it is up.
+    @State private var privateFlight: String?
     @Environment(\.dismiss) private var dismiss
 
     init(store: SearchStore, lookup: @escaping (String) -> Airport?, alreadyFollowed: FollowedFlights,
@@ -537,19 +541,22 @@ private struct SearchSheet: View {
          onFollowed: @escaping (Flight) -> Void, onImport: @escaping () -> Void, onAirport: @escaping (String) -> Void,
          onOpen: @escaping (Flight) -> Void, onOpenKnown: @escaping (KnownFlight) -> Void,
          onPlan: @escaping (UpcomingFlight) -> Void, planned: Set<UpcomingFlight.ID>,
-         query: String? = nil, onQueryRun: @escaping (String) -> Void = { _ in }) {
+         privateFlights: any PrivateFlightService, query: String? = nil, onQueryRun: @escaping (String) -> Void = { _ in }) {
         self.store = store; self.onQueryRun = onQueryRun
         self.lookup = lookup; self.alreadyFollowed = alreadyFollowed; self.frequent = frequent; self.known = known
         self.onFollowed = onFollowed; self.onImport = onImport; self.onAirport = onAirport; self.onOpen = onOpen
         self.onOpenKnown = onOpenKnown
-        self.onPlan = onPlan; self.planned = planned; self.query = query
+        self.onPlan = onPlan; self.planned = planned; self.privateFlights = privateFlights; self.query = query
     }
 
     var body: some View {
         // The close button sits beside the field, at the very top with it.
         SearchView(store: store, onFollowed: onFollowed, lookup: lookup, alreadyFollowed: alreadyFollowed,
                    frequent: frequent, onImport: onImport, onAirport: onAirport, known: known,
-                   onPlan: onPlan, planned: planned, onOpen: onOpen, onOpenKnown: onOpenKnown, onClose: { dismiss() })
+                   onPlan: onPlan, planned: planned, onOpen: onOpen, onOpenKnown: onOpenKnown, onClose: { dismiss() },
+                   onPrivate: { privateFlight = $0 })
+            // Added: Search closes with the sheet, back to My Flights.
+            .privateFlightSheet($privateFlight, service: privateFlights) { flight in onFollowed(flight); dismiss() }
             .task(id: query) {
                 guard let query, !query.isEmpty else { return }
                 onQueryRun(query)

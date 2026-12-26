@@ -105,7 +105,8 @@ struct SearchSuggestionRow: View {
     @ViewBuilder private var icon: some View {
         switch item {
         case .flight(let ident, _): mark(ident)
-        case .mine(let k): mark(k.ident)
+        case .mine(let k):
+            if k.isPrivate { PrivateFlightMark(size: SearchView.frequentIcon, decorative: true) } else { mark(k.ident) }
         case .airline(let a): AirlineLogo(airline: a, code: a.iata ?? a.id, size: SearchView.frequentIcon, decorative: true)
         case .airport(let a): CountryFlag(code: a.country, size: SearchView.frequentIcon, decorative: true)
         case .board: symbol("building.columns")
@@ -140,7 +141,7 @@ struct SearchSuggestionRow: View {
             return Line(title: Format.ident(ident), detail: known.map { ScreenFormat.route(town($0.origin), town($0.destination)) })
         case .mine(let k):
             let day = k.date.map { Self.day($0, lookup(k.origin)?.timeZone ?? .gmt) }
-            return Line(title: Format.ident(k.ident), detail: "\(iata(k.origin)) \u{2192} \(iata(k.destination))", code: day)
+            return Line(title: k.isPrivate ? k.ident : Format.ident(k.ident), detail: "\(iata(k.origin)) \u{2192} \(iata(k.destination))", code: day)
         case .airline(let a): return Line(title: a.name, code: a.iata ?? a.id)
         case .airport(let a): return Line(title: city(a), detail: airportName(a), code: code(a))
         case .board(let a): return Line(title: String(localized: "Flights from \(code(a)) today", bundle: .main))

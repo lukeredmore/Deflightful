@@ -10,6 +10,8 @@ struct RootSidebarView: View {
 
     @State private var search: SearchStore
     @State private var showSearch = false
+    /// The Private Flight sheet's first registration while it is up.
+    @State private var privateFlight: String?
     /// Per tab, bumped when the selected tab is tapped again: that list scrolls to its top (I10).
     @State private var scrollSignals: [HomeTab: Int] = [:]
     @State private var selection: GlobeSelection?
@@ -93,6 +95,12 @@ struct RootSidebarView: View {
                 FriendInviteSheet(invite: invite, onAnswer: { await home.answerInvite(accept: $0) },
                                   onClose: { home.pendingInvite = nil })
                     .frame(width: 400, height: 460)
+            }
+            // Search's "Private flight". Added: the sheet and Search close, back to the panel's tab.
+            .privateFlightSheet($privateFlight, service: env.privateFlights) { flight in
+                privateFlight = nil
+                showSearch = false
+                Task { await home.didFollow(flight) }
             }
             // The Import screen; a confirmation email dropped on it or opened with the app lands there too.
             .importSheet(home)
@@ -181,7 +189,8 @@ struct RootSidebarView: View {
                            onImport: { home.showImport = true }, onAirport: openAirport,
                            known: KnownFlight.list(followed: home.followed, past: home.passport.flights),
                            onPlan: { home.followLater.add([$0]) }, planned: Set(home.followLater.items.map(\.id)),
-                           onOpenKnown: { flight in showSearch = false; home.open(known: flight) })
+                           onOpenKnown: { flight in showSearch = false; home.open(known: flight) },
+                           onPrivate: { privateFlight = $0 })
                     .overlay(alignment: .topTrailing) { CloseButton { showSearch = false } }
             } else {
                 switch home.tab {

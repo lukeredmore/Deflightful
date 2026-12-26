@@ -41,6 +41,7 @@ public struct SearchView: View {
     var onOpen: ((Flight) -> Void)?
     var onOpenKnown: ((KnownFlight) -> Void)?
     var onClose: (() -> Void)?
+    var onPrivate: ((String) -> Void)?
 
     @State private var followed: Set<Flight.ID> = []
     /// Planned flights added from this screen, before `planned` hears of them.
@@ -66,28 +67,31 @@ public struct SearchView: View {
     ///   - onOpen: opens a live result's flight when its row is tapped; nil leaves rows to their Add button.
     ///   - onOpenKnown: opens one of `known` found by its city, airline, aircraft or year; nil leaves them out.
     ///   - onClose: draws a close button beside the field; nil leaves it to the container.
+    ///   - onPrivate: opens the Private Flight sheet with the registration typed, or ""; nil leaves its row out.
     public init(store: SearchStore, onFollowed: @escaping (Flight) -> Void,
                 lookup: @escaping (String) -> Airport? = { _ in nil }, alreadyFollowed: FollowedFlights = .init(),
                 frequent: [FrequentItem] = [], onImport: (() -> Void)? = nil,
                 onAirport: ((String) -> Void)? = nil, known: [KnownFlight] = [],
                 onPlan: @escaping (UpcomingFlight) -> Void = { _ in }, planned: Set<UpcomingFlight.ID> = [],
                 onOpen: ((Flight) -> Void)? = nil, onOpenKnown: ((KnownFlight) -> Void)? = nil,
-                onClose: (() -> Void)? = nil) {
+                onClose: (() -> Void)? = nil, onPrivate: ((String) -> Void)? = nil) {
         self.init(store: store, onFollowed: onFollowed, lookup: lookup, alreadyFollowed: alreadyFollowed,
                   frequent: frequent, scrolls: true, onImport: onImport, onAirport: onAirport, known: known,
-                  onPlan: onPlan, planned: planned, onOpen: onOpen, onOpenKnown: onOpenKnown, onClose: onClose)
+                  onPlan: onPlan, planned: planned, onOpen: onOpen, onOpenKnown: onOpenKnown, onClose: onClose,
+                  onPrivate: onPrivate)
     }
 
     init(store: SearchStore, onFollowed: @escaping (Flight) -> Void, lookup: @escaping (String) -> Airport?,
          alreadyFollowed: FollowedFlights = .init(), frequent: [FrequentItem] = [], scrolls: Bool,
          onImport: (() -> Void)? = nil, onAirport: ((String) -> Void)? = nil, known: [KnownFlight] = [],
          onPlan: @escaping (UpcomingFlight) -> Void = { _ in }, planned: Set<UpcomingFlight.ID> = [],
-         onOpen: ((Flight) -> Void)? = nil, onOpenKnown: ((KnownFlight) -> Void)? = nil, onClose: (() -> Void)? = nil) {
+         onOpen: ((Flight) -> Void)? = nil, onOpenKnown: ((KnownFlight) -> Void)? = nil, onClose: (() -> Void)? = nil,
+         onPrivate: ((String) -> Void)? = nil) {
         self.store = store; self.onFollowed = onFollowed; self.lookup = lookup
         self.alreadyFollowed = alreadyFollowed; self.frequent = frequent; self.scrolls = scrolls
         self.onImport = onImport; self.onAirport = onAirport; self.known = known
         self.onPlan = onPlan; self.planned = planned; self.onOpen = onOpen; self.onOpenKnown = onOpenKnown
-        self.onClose = onClose
+        self.onClose = onClose; self.onPrivate = onPrivate
     }
 
     public var body: some View {
@@ -276,8 +280,10 @@ public struct SearchView: View {
         // search failed: what failed says so, with its own way on. The flight to keep says it all too.
         let summed = query.flatMap { store.items.isEmpty && kept == nil && store.error == nil && !Self.sums(shown, $0) ? $0 : nil }
         if let summed { SearchSummaryRow(title: SearchSummary.text(summed, clock: units.clock)) { handle(store.submit()) } }
+        let registration = onPrivate != nil && Self.offersPrivateFlight(store.text)
+        if registration { OptionRow(icon: "airplane", title: "Private flight", action: openPrivate) }
         SearchSuggestionList(suggestions: shown, lookup: lookup) { handle(store.pick($0)) }
-        if summed == nil, store.items.isEmpty, shown.isEmpty, !store.isSearching, store.error == nil, store.note == nil,
+        if summed == nil, !registration, store.items.isEmpty, shown.isEmpty, !store.isSearching, store.error == nil, store.note == nil,
                   store.intent.isSearchable || store.intent.chips.isEmpty {
             Text("Press return to search \u{201C}\(store.text.trimmingCharacters(in: .whitespaces))\u{201D}")
                 .scaledFont(15)
@@ -285,6 +291,17 @@ public struct SearchView: View {
                 .scaledPadding(.horizontal, 16)
                 .scaledPadding(.top, 18)
         }
+    }
+
+    /// The "Private flight" row shows with the field empty and for a registration. A US one can also read as a
+    /// flight number (N12345 is flight 2345 of an "N1"), so the row stands beside that number's result.
+    static func offersPrivateFlight(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return t.isEmpty || PastFlightRules.looksLikeRegistration(t) || t.wholeMatch(of: /N[1-9][0-9]{0,4}[A-Z]{0,2}/) != nil
+    }
+
+    private func openPrivate() {
+        onPrivate?(store.text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())
     }
 
     /// The suggestions the results and the summary row do not already say: recent searches only show with the
@@ -398,7 +415,7 @@ public struct SearchView: View {
     }
 
     /// The field empty (R8, A10): recent searches first (the likeliest next search), then examples that
-    /// fill the field, then the frequently used airlines and airports, then Import, each group a flat card
+    /// fill the field, then the frequently used airlines and airports, then Import and Private flight, each group a flat card
     /// under its small caps label. No day shortcuts: a day is one word in the field.
     private var suggestions: some View {
         let start = SearchStart(frequent: frequent)
@@ -425,11 +442,17 @@ public struct SearchView: View {
                     }
                 }
             }
-            if let onImport {
+            if onImport != nil || onPrivate != nil {
                 SearchStartCard(title: "More") {
-                    SearchStartRow(symbol: "square.and.arrow.down", prominent: true, title: "Import flights",
-                                   subtitle: "From another app, your calendar, an email or a CSV file",
-                                   divider: false, action: onImport)
+                    if let onImport {
+                        SearchStartRow(symbol: "square.and.arrow.down", prominent: true, title: "Import flights",
+                                       subtitle: "From another app, your calendar, an email or a CSV file",
+                                       divider: onPrivate != nil, action: onImport)
+                    }
+                    if onPrivate != nil {
+                        SearchStartRow(symbol: "airplane", title: "Private flight", subtitle: nil, divider: false,
+                                       action: openPrivate)
+                    }
                 }
             }
         }
@@ -602,9 +625,11 @@ struct ResultRow: View {
             : String(localized: "Add \(Format.ident(ident)) to My Flights", bundle: .main)
     }
 
-    /// The carrier code a badge draws and the key it is looked up by.
-    private var airline: (code: String, key: String) {
+    /// The carrier code a badge draws and the key it is looked up by; nil for a private flight, whose ident is
+    /// a registration.
+    static func airline(of result: SearchResult) -> (code: String, key: String)? {
         switch result {
+        case .live(let f) where f.isPrivate: return nil
         case .live(let f):
             let code = f.operator.map(AirportFacts.airlineCode) ?? TravelFacts.airlineCode(ident: f.ident)
             return (code, f.operator ?? code)
@@ -645,10 +670,14 @@ struct ResultRow: View {
 
     private var resultLabel: some View {
         HStack(spacing: 12) {
-            AirlineMark(code: airline.code, key: airline.key, size: mark, decorative: true)
+            if let airline = Self.airline(of: result) {
+                AirlineMark(code: airline.code, key: airline.key, size: mark, decorative: true)
+            } else {
+                PrivateFlightMark(size: mark, decorative: true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 (stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))) {
-                    Text(Format.ident(result.ident)).scaledFont(16, weight: .semibold).foregroundStyle(Theme.primary)
+                    Text(verbatim: Self.number(result)).scaledFont(16, weight: .semibold).foregroundStyle(Theme.primary)
                     Text("\(originCode) \u{2192} \(destinationCode)").scaledFont(16).foregroundStyle(Theme.primary)
                 }
                 .lineLimitUnlessLargeText(1)
@@ -678,7 +707,12 @@ struct ResultRow: View {
 
     /// "AF 84, Paris to New York": the cities the codes stand for.
     static func spoken(_ result: SearchResult, from: String, to: String) -> String {
-        "\(Format.ident(result.ident)), \(ScreenFormat.route(from, to))"
+        "\(number(result)), \(ScreenFormat.route(from, to))"
+    }
+
+    /// "AF 84", or a private flight's registration whole.
+    static func number(_ result: SearchResult) -> String {
+        if case .live(let f) = result { f.displayIdent } else { Format.ident(result.ident) }
     }
 
     /// Each end's time in its own airport's zone.
