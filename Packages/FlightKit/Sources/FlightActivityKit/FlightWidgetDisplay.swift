@@ -121,7 +121,7 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
     /// The word before it. A private flight's time once down is its landing.
     public var headlineWord: String {
         guard isPastDeparture else { return "Departs" }
-        return isPrivate && flight.actualOn != nil ? "Landed" : "Arrives"
+        return isPrivate && [.landed, .arrived].contains(flight.status) ? "Landed" : "Arrives"
     }
     public var headlineTone: Tone { isPastDeparture ? arrivalTone : departureTone }
 
@@ -193,7 +193,9 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
     /// The watch face's corner, along the bezel: "AF 84 · 18:25". A private flight's landing time is left out: cut
     /// short there, it could lose its "around" or its end.
     public var cornerText: String {
-        "\(ident) · \(isPrivate && flight.actualOn != nil ? UIText.localized("Landed") : headlineTime)"
+        let landed = [.landed, .arrived].contains(flight.status)
+        let time = isPrivate && (landed || headlineTime.isEmpty) ? UIText.localized(landed ? "Landed" : "In the Air") : headlineTime
+        return "\(ident) · \(time)"
     }
 
     /// The lock screen's one line: "AF 84 · Gate G91 · 25m late". The gate shows once known; the last
@@ -215,6 +217,15 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
 
     /// What VoiceOver reads for the whole widget.
     public var spokenSummary: String {
+        if isPrivate {
+            // Each part in the language of the app: no English around a translated line.
+            var parts = [ident, String(localized: "From \(flight.origin.name) to \(flight.destination.name)", bundle: .main),
+                         UIText.localized(statusLine).replacingOccurrences(of: " · ", with: ", ")]
+            if !isPastDeparture, flight.status != .canceled, let left = ringActivity.minutesToDeparture, left > 0 {
+                parts.append(String(localized: "Departs in \(FlightActivityDisplay.duration(minutes: left))", bundle: .main))
+            }
+            return parts.joined(separator: ", ")
+        }
         let c = countdown
         let count = c.value.isEmpty ? c.unit.capitalized : "\(c.value) \(c.unit.lowercased())"
         return "\(ident), \(routeCities), \(count), \(statusLine.replacingOccurrences(of: " · ", with: ", "))"

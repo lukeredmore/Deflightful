@@ -71,7 +71,7 @@ import Testing
         let down = jetCard(jet(.landed, off: 40, on: 150), at: 220)
         #expect(down.departureTime == "around 19:22" && down.arrivalTime == "around 20:12")
         #expect(down.countdownText == "around 20:12")
-        #expect(down.spokenEnd(departure: false) == "Arrives FAB around 20:12")
+        #expect(down.spokenEnd(departure: false) == "Landed at FAB around 20:12.")
         #expect(jetCard(jet(.landed, off: 40, on: 150), at: 220, twelveHour: true).arrivalTime == "around 8:12 PM")
     }
 
@@ -80,7 +80,9 @@ import Testing
         let f = jet(.landed)
         let pushed = try json(#"{"status":"landed","estimatedOut":"2026-10-23T16:42:00Z","estimatedIn":"2026-10-23T18:42:00Z","progress":1}"#)
         let d = FlightActivityDisplay(.from(f, lookup: Self.place), pushed, now: now.addingTimeInterval(4 * 3600))
-        #expect(d.departureTime == "--:--" && d.arrivalTime == "--:--")
+        #expect(d.departureTime.isEmpty && d.arrivalTime.isEmpty)
+        #expect(d.footer(departure: true) == "LBG" && d.footer(departure: false) == "FAB")
+        #expect(d.spokenEnd(departure: true) == "Left LBG." && d.spokenEnd(departure: false) == "Landed at FAB.")
         #expect(d.countdownText == "Landed" && d.nightMapTitle == "Landed")
         #expect(d.arrivalDayMark == nil)
         // The landing time then redraws the card.
@@ -96,7 +98,10 @@ import Testing
         #expect(air.arrivalTime == "est. 19:42")
         #expect(air.countdownLabel == "Estimated arrival in")
         #expect(air.nightMapSubtitle == "to FAB, estimated arrival 19:42")
-        #expect(air.spokenEnd(departure: false) == "Arrives FAB 19:42, Estimated")
+        #expect(air.spokenEnd(departure: false) == "Arrives FAB at 19:42, estimated.")
+        // The compact island has no room for the word: only VoiceOver says it.
+        #expect(air.spokenSummary.contains("In the Air, estimated arrival 19:42, progress"))
+        #expect(!jetCard(jet(.enRoute, off: 5), at: 70).spokenSummary.contains("estimated"))
         // The distance and the speed moved it off the plan.
         var moved = jet(.enRoute, off: 40)
         moved.estimatedIn = moved.scheduledIn!.addingTimeInterval(40 * 60)
@@ -170,6 +175,86 @@ import Testing
             let c = await controller(host)
             await c.sync([f])
             #expect(host.running().map(\.id) == ["held"])
+        }
+    }
+
+    /// Nothing follows the landing of a private flight: no gate arrival comes, and no news is missing.
+    @Test func aLandedPrivateFlightIsOver() async {
+        let host = FakeActivityHost(), id = UUID()
+        let c = await controller(host)
+        await c.sync([jet(.enRoute, off: -90, id: id)])
+        await c.sync([jet(.landed, off: -90, on: -61, id: id)])
+        #expect(host.running().isEmpty && host.started.count == 1)
+        #expect(host.ends.map(\.dismissAt) == [now.addingTimeInterval(1800)])
+        #expect(host.ends.last?.state?.actualOn != nil)
+        // The same news again changes nothing.
+        await c.sync([jet(.landed, off: -90, on: -61, id: id)])
+        #expect(host.started.count == 1 && host.ends.count == 1)
+        var card = jetCard(jet(.landed, off: 5, on: 80), at: 300)
+        card.isStale = true
+        #expect(card.staleNote == nil)
+        // An airline flight still waits for its gate.
+        var airline = FlightActivityDisplay(.from(flight(), lookup: { _ in nil }), State(status: .landed))
+        airline.isStale = true
+        #expect(airline.staleNote != nil)
+    }
+
+    /// Landed somewhere else: the card's airport cannot change, so a new one takes its place for the 30 minutes.
+    @Test func landingElsewhereShowsTheRightAirport() async {
+        let host = FakeActivityHost(), id = UUID()
+        let c = await controller(host)
+        await c.sync([jet(.enRoute, off: -90, id: id)])
+        var down = jet(.landed, off: -90, on: -61, id: id)
+        down.destinationIcao = "LFPB"; down.destinationIata = "LBG"
+        await c.sync([down])
+        #expect(host.running().isEmpty)
+        #expect(host.onScreen.map(\.attributes?.destinationIata) == ["LBG"])
+        #expect(host.ends.last?.dismissAt == now.addingTimeInterval(1800))
+        let starts = host.started.count
+        await c.sync([down])
+        #expect(host.started.count == starts)
+    }
+
+    /// "Correct landing" within those 30 minutes: another airport, or another time.
+    @Test func aCorrectedLandingReplacesTheLastCard() async {
+        let host = FakeActivityHost(), id = UUID()
+        let c = await controller(host)
+        await c.sync([jet(.enRoute, off: -90, id: id)])
+        await c.sync([jet(.landed, off: -90, on: -61, id: id)])
+        var down = jet(.landed, off: -90, on: -65, id: id)
+        await c.sync([down])
+        #expect(host.onScreen.count == 1 && host.onScreen.first?.state.actualOn == down.actualOn)
+        down.destinationIcao = "LFPB"; down.destinationIata = "LBG"
+        await c.sync([down])
+        #expect(host.onScreen.map(\.attributes?.destinationIata) == ["LBG"])
+    }
+
+    /// The app is in the background: no new card can start, and none is better than the wrong airport.
+    @Test func theWrongAirportNeverStays() async {
+        for lingers in [false, true] {
+            let host = FakeActivityHost(), id = UUID()
+            let c = await controller(host)
+            await c.sync([jet(.enRoute, off: -90, id: id)])
+            if lingers { await c.sync([jet(.landed, off: -90, on: -61, id: id)]) }
+            host.refusesStarts = true
+            var down = jet(.landed, off: -90, on: -61, id: id)
+            down.destinationIcao = "LFPB"; down.destinationIata = "LBG"
+            await c.sync([down])
+            #expect(host.onScreen.isEmpty)
+        }
+    }
+
+    /// The card and the page call the same arrivals estimated.
+    @Test func oneRuleForAnEstimatedArrival() {
+        let plan = jet(.enRoute, off: 5).scheduledIn!
+        for (typed, seconds) in [(true, nil), (true, 0), (true, 40), (true, 60), (true, -300), (false, 0)] as [(Bool, Double?)] {
+            for status in [FlightStatus.scheduled, .enRoute, .landed] {
+                var f = jet(status, off: status == .scheduled ? nil : 5, on: status == .landed ? 80 : nil)
+                f.scheduledIn = typed ? plan : nil
+                f.estimatedIn = seconds.map(plan.addingTimeInterval)
+                #expect(PrivateFlightPage.isArrivalEstimated(f) == (jetCard(f).arrivalCertainty == .estimated),
+                        "\(typed) \(String(describing: seconds)) \(status)")
+            }
         }
     }
 
@@ -677,10 +762,18 @@ import Testing
     private(set) var updates: [FlightActivityAttributes.ContentState] = []
     private(set) var ends: [End] = []
     private var live: [RunningFlightActivity] = []
+    /// Ended cards still on the lock screen.
+    private var ended: [RunningFlightActivity] = []
+    /// Starting one fails, as it does with the app in the background.
+    var refusesStarts = false
 
     func running() -> [RunningFlightActivity] { live }
+    func lingering() -> [RunningFlightActivity] { ended }
+    /// What the lock screen shows, running or not.
+    var onScreen: [RunningFlightActivity] { live + ended }
 
     func start(attributes: FlightActivityAttributes, state: FlightActivityAttributes.ContentState) throws -> String {
+        if refusesStarts { throw CocoaError(.featureUnsupported) }
         started.append(attributes)
         let id = "activity-\(started.count)"
         live.append(.init(id: id, flightId: attributes.flightId, ownerId: attributes.ownerId, attributes: attributes, state: state))
@@ -694,6 +787,11 @@ import Testing
 
     func end(id: String, state: FlightActivityAttributes.ContentState?, dismissAt: Date?) async {
         ends.append(End(id: id, state: state, dismissAt: dismissAt))
+        ended.removeAll { $0.id == id }
+        if dismissAt != nil, var card = live.first(where: { $0.id == id }) {
+            card.state = state ?? card.state
+            ended.append(card)
+        }
         live.removeAll { $0.id == id }
     }
 

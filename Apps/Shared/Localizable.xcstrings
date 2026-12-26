@@ -2,6 +2,10 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Landed at %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Atterri à %@."}}}},
+    "Left %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Parti de %@."}}}},
+    "estimated arrival %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"arrivée estimée à %@"}}}},
+    "progress %lld percent": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"progression %lld pour cent"}}}},
     "%@ %@ time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@, heure de %2$@"}}}},
     "%@ landed in %@ around %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ a atterri à %2$@ vers %3$@."}}}},
     "%@ landed in %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ a atterri à %2$@."}}}},

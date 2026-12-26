@@ -402,10 +402,27 @@ import Testing
         let down = try show(jet(.landed, off: 125, on: 700), at: 710)
         #expect(down.statusLine == "Landed around 20:22" && down.inlineText == "N628TS · Landed")
         #expect(down.headlineTime == "around 20:22" && down.headlineWord == "Landed")
+        // Landed with no take-off said: that time is left out.
+        let unsaid = try show(jet(.landed, on: 700), at: 710)
+        #expect(unsaid.departureTime.isEmpty && unsaid.arrivalTime == "around 20:22")
+        let silent = try show(jet(.landed), at: 710)
+        #expect(silent.cornerText == "N628TS · Landed" && !silent.spokenSummary.contains("--"))
         // Past its plan nothing is said to be about to happen.
         #expect(try show(jet(), at: 150).countdown.unit == "SCHEDULED")
         #expect(try show(jet(.enRoute, off: 125), at: 730).countdown.unit == "IN AIR")
         #expect(try show(jet(.enRoute, off: 125), at: 730).statusLine == "In the Air")
+    }
+
+    /// The ring only has a countdown: the word under it keeps an arrival worked out from passing for exact.
+    @Test func theRingSaysTheArrivalIsEstimated() throws {
+        #expect(try show(jet(.enRoute, off: 160, estimated: true), at: 600).ringNote == "Estimated")
+        #expect(try show(jet(.enRoute, off: 160), at: 600).ringNote == nil) // the traveller's plan
+        #expect(try show(jet(estimated: true)).ringNote == nil) // counts to the departure
+        #expect(try show(jet(.enRoute, off: 160, estimated: true), at: 900).ringNote == nil) // no countdown left
+        #expect(try show(jet(.landed, off: 125, on: 700, estimated: true), at: 710).ringNote == nil)
+        let air = try show(jet(.enRoute, off: 160, estimated: true), at: 600)
+        #expect(air.spokenSummary.hasSuffix("Arrives est. 20:42, 2h left"))
+        #expect(try show(jet()).spokenSummary.hasSuffix("Departs 19:42, Departs in 2h"))
     }
 
     /// 40 minutes after the plan: no delay, no colour, no struck time.

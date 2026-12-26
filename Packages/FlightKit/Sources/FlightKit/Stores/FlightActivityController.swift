@@ -26,6 +26,8 @@ public struct RunningFlightActivity: Sendable, Hashable {
     var onPushToken: (@MainActor (Data, UUID) async -> Void)? { get set }
     /// Activities still running (not ended or dismissed).
     func running() -> [RunningFlightActivity]
+    /// Ended ones whose last state is still on the lock screen.
+    func lingering() -> [RunningFlightActivity]
     /// Starts one with `pushType: .token`; returns its id.
     func start(attributes: FlightActivityAttributes, state: FlightActivityAttributes.ContentState) throws -> String
     func update(id: String, state: FlightActivityAttributes.ContentState) async
@@ -47,7 +49,9 @@ public struct RunningFlightActivity: Sendable, Hashable {
 ///   running one is in the air (its progress moves by time, also with no connection); the shell also syncs
 ///   when the app becomes active (`Activity.request` only works in the foreground).
 /// - a private flight can be edited until take-off: its card starts again when the registration, the route or the
-///   planned times it was started with changed.
+///   planned times it was started with changed;
+/// - a private flight is over once landed (30 min): landed at another airport, or corrected in that time, its card
+///   gives way to one that is right, or to none when a new one cannot start.
 /// Each new push token is registered as `live_activity` for the flight.
 @MainActor
 public final class FlightActivityController {
@@ -62,6 +66,8 @@ public final class FlightActivityController {
     static let log = Logger(subsystem: "me.somalabs.flight", category: "live-activity")
 
     private let host: any FlightActivityHost
+    /// Landed cards already taken off the screen, never replaced twice.
+    private var replaced: Set<String> = []
     private let push: any PushService
     private let lookup: @Sendable (String) -> Airport?
     private let now: @Sendable () -> Date
@@ -145,7 +151,13 @@ public final class FlightActivityController {
                 continue
             }
             let state = FlightActivityAttributes.ContentState.from(flight, now: clock)
-            if state.isFinal {
+            if flight.isPrivate, state.status == .landed {
+                if !isRight(activity, for: flight, state: nil) {
+                    await replaceLanded(activity, flight, state: state, now: clock)
+                } else {
+                    await host.end(id: activity.id, state: state, dismissAt: clock.addingTimeInterval(1800))
+                }
+            } else if state.isFinal {
                 let linger: TimeInterval = state.status == .canceled ? 3600 : 1800
                 await host.end(id: activity.id, state: state, dismissAt: clock.addingTimeInterval(linger))
             } else if Self.isStuck(state, now: clock) {
@@ -153,6 +165,11 @@ public final class FlightActivityController {
             } else {
                 alive.append((activity, state))
             }
+        }
+        for card in host.lingering() where card.ownerId == owner && !replaced.contains(card.id) {
+            guard let flight = byId[card.flightId], flight.isPrivate, flight.status == .landed else { continue }
+            let state = FlightActivityAttributes.ContentState.from(flight, now: clock)
+            if !isRight(card, for: flight, state: state) { await replaceLanded(card, flight, state: state, now: clock) }
         }
         // One at a time: the candidate's own activity if it has one, else the first still going when
         // there is no candidate. Everything else ends, and a candidate without one starts.
@@ -184,6 +201,29 @@ public final class FlightActivityController {
             _ = try host.start(attributes: .from(next, owner: owner, lookup: lookup), state: .from(next, now: clock))
         } catch {
             Self.log.error("live activity not started: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// A landed card has the right airport and, with `state`, shows the landing time held now.
+    private func isRight(_ card: RunningFlightActivity, for flight: Flight,
+                         state: FlightActivityAttributes.ContentState?) -> Bool {
+        let fresh = FlightActivityAttributes.from(flight, owner: owner, lookup: lookup)
+        guard card.attributes.map({ $0.destinationIata == fresh.destinationIata }) ?? true else { return false }
+        guard let state else { return true }
+        return state.actualOn.map { abs($0.timeIntervalSince(card.state.actualOn ?? .distantPast)) < 1 } ?? true
+    }
+
+    /// Takes a landed card that is wrong off the screen, and leaves the right one up for the last 30 minutes. A new
+    /// one only starts with the app open; none is better than the wrong airport.
+    private func replaceLanded(_ card: RunningFlightActivity, _ flight: Flight,
+                               state: FlightActivityAttributes.ContentState, now: Date) async {
+        replaced.insert(card.id)
+        await host.end(id: card.id, state: nil, dismissAt: nil)
+        do {
+            let id = try host.start(attributes: .from(flight, owner: owner, lookup: lookup), state: state)
+            await host.end(id: id, state: state, dismissAt: now.addingTimeInterval(1800))
+        } catch {
+            Self.log.error("landed live activity not replaced: \(String(describing: error), privacy: .public)")
         }
     }
 

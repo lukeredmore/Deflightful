@@ -342,7 +342,7 @@ public struct FlightActivityRouteCompactTrailing: View {
         Group {
             if display.state.status == .canceled || display.state.status == .diverted {
                 Text(ui: display.shortStatus).foregroundStyle(display.levelColor)
-            } else if let badge = display.delayBadge, !display.state.isFinal {
+            } else if let badge = display.delayBadge, !display.isOver {
                 Text(verbatim: badge).foregroundStyle(display.levelColor)
             } else if !display.isPastDeparture, let gate = display.state.gateOrigin {
                 Text(verbatim: gate).foregroundStyle(ActivityPalette.gate)
@@ -397,9 +397,9 @@ public struct FlightActivityRouteLockScreen: View {
                 }
                 Spacer()
                 HStack {
-                    Text(verbatim: "\(display.attributes.originIata) \(display.departureTime)")
+                    Text(verbatim: display.footer(departure: true))
                     Spacer()
-                    Text(verbatim: "\(display.attributes.destinationIata) \(display.arrivalTime)")
+                    Text(verbatim: display.footer(departure: false))
                 }
                 .font(.system(size: 12, weight: .medium).monospacedDigit())
                 .foregroundStyle(Color(hex: 0xC3C8D2))

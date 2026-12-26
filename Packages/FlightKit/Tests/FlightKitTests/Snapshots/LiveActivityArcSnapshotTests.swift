@@ -157,7 +157,8 @@ struct LiveActivityArcSnapshotTests {
     }
 
     /// A private flight on every surface, on a 12 hour clock and with airports that have no IATA code: the longest
-    /// words. Before departure, in the air with an estimated arrival, landed, and landed with no time known.
+    /// words. Before departure, in the air with an estimated arrival, landed, landed with no take-off said, and
+    /// landed with no time known.
     @Test func privateFlight() {
         let attributes = FlightActivityAttributes(
             flightId: Self.attributes.flightId, ident: "N628TS", originIata: "LFPB", destinationIata: "EGLF",
@@ -170,6 +171,7 @@ struct LiveActivityArcSnapshotTests {
             d(State(status: .enRoute, estimatedOut: Self.out, estimatedIn: Self.at(80), actualOff: Self.at(12)), 40),
             d(State(status: .landed, estimatedOut: Self.out, estimatedIn: Self.at(80), actualOff: Self.at(12),
                     actualOn: Self.at(83)), 90),
+            d(State(status: .landed, estimatedOut: Self.out, estimatedIn: Self.at(80), actualOn: Self.at(83)), 90),
             d(State(status: .landed, estimatedOut: Self.out, estimatedIn: Self.at(80)), 90),
         ]
         assertImage(VStack(alignment: .leading, spacing: 12) {

@@ -23,8 +23,11 @@ public struct FlightActivityDisplay: Sendable, Hashable {
 
     /// The line an outdated card shows; nil while it is current or once the flight is over.
     public var staleNote: String? {
-        isStale && !state.isFinal ? "Not updated lately. Open Soma Flight for the latest." : nil
+        isStale && !isOver ? "Not updated lately. Open Soma Flight for the latest." : nil
     }
+
+    /// Nothing more will come: the state is final, or a private flight is down (it has no gate to reach).
+    public var isOver: Bool { state.isFinal || (isPrivate && state.status == .landed) }
 
     public var isAirborne: Bool { state.status == .enRoute }
     /// Past the take-off: delays are measured on the arrival, and the island shows the arrival time.
@@ -136,13 +139,18 @@ public struct FlightActivityDisplay: Sendable, Hashable {
         let tz = zone.flatMap(TimeZone.init(identifier:))
         return Self.clock(date, tz ?? .gmt, twelveHour: twelveHour) + (tz == nil && date != nil ? " UTC" : "")
     }
-    /// "18:25"; for a private flight "around 18:25" once it left and "est. 18:25" for an arrival worked out.
+    /// "18:25"; for a private flight "around 18:25" once it left, "est. 18:25" for an arrival worked out, and empty
+    /// for a time nobody gave.
     public var departureTime: String { departureCertainty.mark(departureClock) }
     public var arrivalTime: String { arrivalCertainty.mark(arrivalClock) }
 
     /// The times alone, for a place that writes `TimeCertainty.word` beside them.
-    public var departureClock: String { airportTime(departureDate, attributes.originTimeZone) }
-    public var arrivalClock: String { airportTime(arrivalDate, attributes.destinationTimeZone) }
+    public var departureClock: String { endClock(departureDate, attributes.originTimeZone) }
+    public var arrivalClock: String { endClock(arrivalDate, attributes.destinationTimeZone) }
+
+    private func endClock(_ date: Date?, _ zone: String?) -> String {
+        isPrivate && date == nil ? "" : airportTime(date, zone)
+    }
 
     /// The best departure. Once a private flight left, only its take-off: its plan would pass for what happened.
     var departureDate: Date? {
@@ -183,9 +191,14 @@ public struct FlightActivityDisplay: Sendable, Hashable {
     public var arrivalCertainty: TimeCertainty {
         guard isPrivate else { return .plain }
         if state.actualOn != nil { return .around }
-        // Off the traveller's plan, or with none: worked out from the distance or the speed.
-        guard let best = arrivalDate else { return .plain }
-        return attributes.scheduledIn.map { abs(best.timeIntervalSince($0)) < 60 } ?? false ? .plain : .estimated
+        return Self.isEstimatedArrival(arrivalDate, planned: attributes.scheduledIn) ? .estimated : .plain
+    }
+
+    /// The one rule for a private flight not down yet, here and in the app: an arrival off the traveller's plan by a
+    /// minute or more, or with no plan, was worked out from the distance or the speed.
+    public static func isEstimatedArrival(_ best: Date?, planned: Date?) -> Bool {
+        guard let best else { return false }
+        return planned.map { abs(best.timeIntervalSince($0)) >= 60 } ?? true
     }
 
     /// The schedule, when the best time moved off it by a minute or more (shown struck through).
@@ -216,20 +229,54 @@ public struct FlightActivityDisplay: Sendable, Hashable {
     /// What VoiceOver reads for an end of the trip: "Departs SFO 13:08, scheduled 12:18, gate F11".
     public func spokenEnd(departure: Bool) -> String {
         let code = departure ? attributes.originIata : attributes.destinationIata
-        let estimated = !departure && arrivalCertainty == .estimated
-        let time = departure ? departureTime : estimated ? arrivalClock : arrivalTime
+        if isPrivate { return privateSentence(departure: departure, place: code) }
+        let time = departure ? departureTime : arrivalTime
         var parts = ["\(departure ? "Departs" : "Arrives") \(code) \(time)"]
         if !departure, let mark = arrivalDayMark { parts[0] += " (\(mark) day)" }
         if let s = departure ? scheduledDeparture : scheduledArrival { parts.append("scheduled \(s)") }
-        if estimated, let word = arrivalCertainty.word { parts.append(word) }
         let gate = departure ? state.gateOrigin : state.gateDestination
-        if !isPrivate, let gate { parts.append("gate \(gate)") }
+        if let gate { parts.append("gate \(gate)") }
         return parts.joined(separator: ", ")
     }
 
-    /// What VoiceOver reads for the island's compact and minimal forms.
+    /// An end of a private flight for VoiceOver, as one sentence in one language: "Left LBG around 18:47.",
+    /// "Arrives FAB at 19:42, estimated.", "Landed at FAB." when nobody gave the time.
+    public func privateSentence(departure: Bool, place: String) -> String {
+        if departure {
+            let time = departureClock
+            if time.isEmpty { return String(localized: "Left \(place).", bundle: .main) }
+            return departureCertainty == .around ? String(localized: "Left \(place) around \(time).", bundle: .main)
+                : String(localized: "Departs \(place) at \(time).", bundle: .main)
+        }
+        var time = arrivalClock
+        if let mark = arrivalDayMark { time += " (" + String(localized: "\(mark) day", bundle: .main) + ")" }
+        let down = state.status == .landed || state.status == .arrived
+        if arrivalClock.isEmpty {
+            return down ? String(localized: "Landed at \(place).", bundle: .main) : place
+        }
+        return switch arrivalCertainty {
+        case .around: String(localized: "Landed at \(place) around \(time).", bundle: .main)
+        case .estimated: String(localized: "Arrives \(place) at \(time), estimated.", bundle: .main)
+        case .plain: String(localized: "Arrives \(place) at \(time).", bundle: .main)
+        }
+    }
+
+    /// An end under the lock screen's map: "LBG 18:42", the code alone while a private flight's time is not known.
+    public func footer(departure: Bool) -> String {
+        [departure ? attributes.originIata : attributes.destinationIata, departure ? departureTime : arrivalTime]
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// What VoiceOver reads for the island's compact and minimal forms. The compact island shows a bare countdown: only
+    /// here does it say that a private flight's arrival is estimated.
     public var spokenSummary: String {
-        "\(ident), \(statusText), progress \(Int((progress * 100).rounded())) percent"
+        if isPrivate {
+            var parts = [ident, UIText.localized(statusText)]
+            if countsToAnEstimate { parts.append(String(localized: "estimated arrival \(arrivalClock)", bundle: .main)) }
+            parts.append(String(localized: "progress \(Int((progress * 100).rounded())) percent", bundle: .main))
+            return parts.joined(separator: ", ")
+        }
+        return "\(ident), \(statusText), progress \(Int((progress * 100).rounded())) percent"
     }
 
     public var originGate: String { "Gate \(state.gateOrigin ?? "--")" }
@@ -237,7 +284,7 @@ public struct FlightActivityDisplay: Sendable, Hashable {
 
     /// The time the island's compact side shows: departure before take-off, arrival after.
     public var compactTime: String {
-        if state.isFinal || state.status == .diverted { return shortStatus }
+        if isOver || state.status == .diverted { return shortStatus }
         return isPastDeparture ? arrivalTime : departureTime
     }
 

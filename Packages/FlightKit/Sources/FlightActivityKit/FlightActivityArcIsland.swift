@@ -106,7 +106,8 @@ public struct FlightActivityArcEnd: View {
     public var body: some View {
         Group {
             if (departure ? display.departureCertainty : display.arrivalCertainty) == .plain {
-                end(17, time: 14).minimumScaleFactor(0.7)
+                end(17, time: (departure ? display.departureTime : display.arrivalTime).isEmpty ? nil : 14)
+                    .minimumScaleFactor(0.7)
             } else {
                 ViewThatFits(in: .horizontal) {
                     end(17, time: 14)

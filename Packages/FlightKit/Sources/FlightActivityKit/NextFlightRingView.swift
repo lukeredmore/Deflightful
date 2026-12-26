@@ -13,6 +13,9 @@ public extension FlightWidgetDisplay {
         return d
     }
 
+    /// "Estimated", under the countdown to an arrival worked out: the figure alone would pass for exact.
+    var ringNote: String? { ringActivity.countsToAnEstimate ? FlightActivityDisplay.TimeCertainty.estimated.word : nil }
+
     /// How full the ring is at the entry: the last three hours to departure fill it before take-off, then
     /// the flight in steps of `WidgetTimeline.ringStep` from the departure, full once down.
     var ringFraction: Double {
@@ -83,6 +86,12 @@ public struct NextFlightRingView: View {
                     .foregroundStyle(d.countdownColor)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: radius * 1.6)
+                    if let note = display.ringNote {
+                        Text(verbatim: note)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(ActivityPalette.secondary)
+                            .frame(maxWidth: radius * 1.5)
+                    }
                     if let gate = d.currentGate {
                         ActivityGatePill(gate, changedFrom: nil, size: 13)
                             .padding(.top, display.creditsAvinor ? 1 : 4)

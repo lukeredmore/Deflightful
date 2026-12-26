@@ -352,10 +352,17 @@ import Testing
         }
         let before = try detail(jet(.scheduled, estimated: true), 0)
         #expect(before.departure.note == nil && before.arrival.note == "Estimated")
+        #expect(before.departure.spoken == "Departs CDG at \(before.departure.time).")
+        #expect(before.arrival.spoken?.hasPrefix("Arrives SFO at \(before.arrival.time)") == true)
+        #expect(before.arrival.spoken?.hasSuffix(", estimated.") == true)
         #expect(before.status == "Scheduled" && before.countdownLine == "Departs in 2 hrs")
         let down = try detail(jet(.landed, off: 130, on: 700), 710)
         #expect(down.departure.note == "Around" && down.arrival.note == "Around")
         #expect(!down.arrival.time.contains("around"))
+        #expect(down.departure.spoken == "Left CDG around \(down.departure.time).")
+        #expect(down.arrival.spoken?.hasPrefix("Landed at SFO around \(down.arrival.time)") == true)
+        let unsaid = try detail(jet(.landed, on: 700), 710)
+        #expect(unsaid.departure.time.isEmpty && unsaid.departure.spoken == "Left CDG.")
         // Said once: the status is already "Landed".
         #expect(down.status == "Landed" && down.countdownLine == "")
         #expect(down.spokenHeader == "N628TS, CDG to SFO, Landed")

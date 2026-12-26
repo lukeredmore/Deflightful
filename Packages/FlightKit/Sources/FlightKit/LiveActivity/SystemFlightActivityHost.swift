@@ -19,11 +19,15 @@ public final class SystemFlightActivityHost: FlightActivityHost {
         Activity<FlightActivityAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .stale }
     }
 
-    public func running() -> [RunningFlightActivity] {
-        live.map {
-            RunningFlightActivity(id: $0.id, flightId: $0.attributes.flightId, ownerId: $0.attributes.ownerId,
-                                  attributes: $0.attributes, state: $0.content.state)
-        }
+    public func running() -> [RunningFlightActivity] { live.map(Self.card) }
+
+    public func lingering() -> [RunningFlightActivity] {
+        Activity<FlightActivityAttributes>.activities.filter { $0.activityState == .ended }.map(Self.card)
+    }
+
+    private static func card(_ a: Activity<FlightActivityAttributes>) -> RunningFlightActivity {
+        RunningFlightActivity(id: a.id, flightId: a.attributes.flightId, ownerId: a.attributes.ownerId,
+                              attributes: a.attributes, state: a.content.state)
     }
 
     public func start(attributes: FlightActivityAttributes, state: FlightActivityAttributes.ContentState) throws -> String {

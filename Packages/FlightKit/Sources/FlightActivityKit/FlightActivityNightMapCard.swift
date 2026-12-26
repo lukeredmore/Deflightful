@@ -133,10 +133,10 @@ public struct FlightActivityNightMapCard: View {
         } else {
             ZStack {
                 HStack {
-                    Text(verbatim: "\(display.attributes.originIata) \(display.departureTime)")
+                    Text(verbatim: display.footer(departure: true))
                         .activityNumeric(display.departureTime)
                     Spacer()
-                    Text(verbatim: "\(display.attributes.destinationIata) \(display.arrivalTime)")
+                    Text(verbatim: display.footer(departure: false))
                         .activityNumeric(display.arrivalTime)
                 }
                 if let gate = display.currentGate {

@@ -96,9 +96,12 @@ enum PrivateFlightPage {
 
     // MARK: Words
 
-    /// The arrival comes from the distance or the ground speed: nobody typed it and nobody saw it.
+    /// The arrival comes from the distance or the ground speed: nobody typed it and nobody saw it. The same rule as
+    /// the widgets' and the Live Activity's, so an estimate within a minute of the plan reads as the plan.
+    /// A Passport flight has only its air time: still estimated once landed, where a card shows no time at all.
     static func isArrivalEstimated(_ f: Flight) -> Bool {
-        f.isPrivate && f.actualIn == nil && f.actualOn == nil && f.estimatedIn != nil
+        f.isPrivate && f.actualIn == nil && f.actualOn == nil
+            && FlightActivityDisplay.isEstimatedArrival(f.estimatedIn, planned: f.scheduledIn)
     }
 
     /// A runway time where the track is not at hand, as on a row: it may come from a receiver, so it is not exact.

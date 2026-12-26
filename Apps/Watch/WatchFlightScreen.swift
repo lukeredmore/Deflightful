@@ -116,7 +116,8 @@ struct WatchEndRow: View {
     }
 
     private var spoken: String {
-        var s = "\(word) \(end.city) at \(end.note.map { $0.lowercased() + " " } ?? "")\(end.time)"
+        if let sentence = end.spoken { return sentence }
+        var s = "\(word) \(end.city) at \(end.time)"
         if let offset = end.offset { s += ", \(offset)" }
         if let scheduled = end.scheduled { s += ", scheduled \(scheduled)" }
         return s

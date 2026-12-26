@@ -54,12 +54,15 @@ public struct WatchFlightDetail: Sendable, Hashable, Identifiable {
         public var terminal: String?
         /// "Around", "Estimated": under a private flight's time, the row being too narrow for both on one line.
         public var note: String?
+        /// The whole line for VoiceOver, for a private flight: one sentence in one language.
+        public var spoken: String?
     }
 
     public var departure: End {
         if display.isPrivate {
             return End(code: flight.origin.code, city: flight.origin.name, time: display.activity.departureClock,
-                       tone: .neutral, note: display.activity.departureCertainty.word)
+                       tone: .neutral, note: display.activity.departureCertainty.word,
+                       spoken: display.activity.privateSentence(departure: true, place: flight.origin.name))
         }
         return End(code: flight.origin.code, city: flight.origin.name, time: display.departureTime,
             scheduled: display.scheduledDeparture, dayMark: nil, tone: display.departureTone,
@@ -70,7 +73,8 @@ public struct WatchFlightDetail: Sendable, Hashable, Identifiable {
     public var arrival: End {
         if display.isPrivate {
             return End(code: flight.destination.code, city: flight.destination.name, time: display.activity.arrivalClock,
-                       dayMark: display.arrivalDayMark, tone: .neutral, note: display.activity.arrivalCertainty.word)
+                       dayMark: display.arrivalDayMark, tone: .neutral, note: display.activity.arrivalCertainty.word,
+                       spoken: display.activity.privateSentence(departure: false, place: flight.destination.name))
         }
         return End(code: flight.destination.code, city: flight.destination.name, time: display.arrivalTime,
             scheduled: display.scheduledArrival, dayMark: display.arrivalDayMark, tone: display.arrivalTone,

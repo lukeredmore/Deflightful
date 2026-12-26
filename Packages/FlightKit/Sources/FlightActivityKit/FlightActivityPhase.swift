@@ -42,7 +42,7 @@ public extension FlightActivityDisplay {
         switch phase {
         case .scheduled: countdownRuns ? "Departs in" : isPrivate ? "Scheduled" : "Departing"
         case .boarding: countdownRuns ? "Boarding, departs in" : "Boarding"
-        case .taxiing, .airborne: countdownRuns ? (arrivalCertainty == .estimated ? "Estimated arrival in" : "Arrives in") : isPrivate ? "In the Air" : "Arriving"
+        case .taxiing, .airborne: countdownRuns ? (countsToAnEstimate ? "Estimated arrival in" : "Arrives in") : isPrivate ? "In the Air" : "Arriving"
         case .landed: state.status == .arrived && !isPrivate ? "Arrived" : "Landed"
         case .canceled: "Canceled"
         case .diverted: "Diverted"
@@ -66,6 +66,9 @@ public extension FlightActivityDisplay {
         case .diverted: return "Diverted"
         }
     }
+
+    /// The countdown on screen runs to an arrival worked out.
+    var countsToAnEstimate: Bool { phase == .airborne && countdownRuns && arrivalCertainty == .estimated }
 
     /// The big line is the label's own word: it is said once.
     public var countdownIsAWord: Bool {
@@ -151,6 +154,7 @@ public extension FlightActivityDisplay {
         case .taxiing: return UIText.localized("Left the gate")
         case .airborne where arrivalCertainty == .estimated:
             return String(localized: "to \(dest), estimated arrival \(arrivalClock)", bundle: .main)
+        case .airborne where arrivalTime.isEmpty: return dest
         case .airborne: return String(localized: "to \(dest), arrives \(arrivalTime)", bundle: .main)
         case .landed where isPrivate: return dest
         case .landed:
