@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The Delay Report, opened from the delays card. A red hero (the share of flights that arrived late, the
 /// hours lost on a split-flap board, the longest wait on a dot-matrix strip, the airlines that lost the
-/// most time), then the sections on a dark ground: my performance, airlines, airports and every late
-/// arrival. Each section shares itself as an image; the top bar's share hands over the hero. The figures
+/// most time), then the sections on a dark ground: my performance, late arrivals by year or month, the
+/// delays made up in the air, the records, airlines, airports and every late arrival. Each section shares itself as an image; the top bar's share hands over the hero. The figures
 /// are `DelayReport`'s (definitions there); the year chips filter all of them.
 struct DelayStatsView: View {
     @Bindable var store: PassportStore
@@ -144,6 +144,7 @@ struct DelayReportSections: View {
     @State private var moreAirlines = false
     @State private var moreAirports = false
     @State private var moreDelays = false
+    @State private var morePeriods = false
     @Environment(\.reference) private var reference
 
     static let shown = 5
@@ -151,6 +152,18 @@ struct DelayReportSections: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ReportSection(title: "My Performance") { performance }
+            // One period has nothing to compare with.
+            if report.periods.count > 1 {
+                ReportSection(title: year == nil ? "Late Arrivals by Year" : "Late Arrivals by Month") {
+                    periods(expanded: morePeriods)
+                }
+            }
+            if let recovery = report.recovery {
+                ReportSection(title: "Made Up in the Air") { madeUp(recovery) }
+            }
+            if report.earliest != nil || report.longestRun > 1 {
+                ReportSection(title: "Records") { records }
+            }
             ReportSection(title: "Airline Performance") { airlines(expanded: moreAirlines) }
             ReportSection(title: "Airport Performance") { airports(expanded: moreAirports) }
             ReportSection(title: "Arrival Delays") { delays(expanded: moreDelays) }
@@ -190,6 +203,48 @@ struct DelayReportSections: View {
                 }
             }
         }
+    }
+
+    // MARK: Periods, catching up, records
+
+    private func periods(expanded: Bool) -> some View {
+        // A year's months all show; years fold like the other lists.
+        let folds = year == nil && report.periods.count > Self.shown
+        return VStack(alignment: .leading, spacing: 16) {
+            ForEach(folds && !expanded ? Array(report.periods.prefix(Self.shown)) : report.periods) { p in
+                let name = year == nil ? String(p.number) : DelayFacts.month(p.number)
+                ShareBarRow(title: name, share: p.share, accessibility: name) { EmptyView() }
+            }
+            if folds { ShowMoreButton(expanded: $morePeriods, noun: "years", limit: Self.shown) }
+        }
+    }
+
+    private func madeUp(_ r: DelayReport.Recovery) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            BigFigure(value: "\(r.share.percent)%", unit: "landed on time",
+                      caption: Format.words("\(r.share.late) of \(r.share.of) flights that left late"))
+            VStack(spacing: 0) {
+                StatRow(label: "Average won back", value: Format.minutes(r.averageMinutes))
+                StatRow(label: "Best recovery", value: record(r.best))
+            }
+        }
+    }
+
+    private var records: some View {
+        VStack(spacing: 0) {
+            if let early = report.earliest {
+                StatRow(label: "Earliest arrival", value: "\(DelayFacts.name(early.flight, reference: reference)), "
+                        + Format.words("\(Format.minutes(early.minutes)) early"))
+            }
+            if report.longestRun > 1 {
+                StatRow(label: "Longest run without a late arrival", value: DelayFacts.flights(report.longestRun))
+            }
+        }
+    }
+
+    /// "AF 84, 38m".
+    private func record(_ l: DelayReport.Late) -> String {
+        "\(DelayFacts.name(l.flight, reference: reference)), \(Format.minutes(l.minutes))"
     }
 
     // MARK: Airlines
@@ -366,8 +421,22 @@ enum DelayFacts {
         "None of these flights has an arrival time yet",
         "Based on %lld of %lld flights with arrival times.", "Based on %lld of 1 flight with arrival times.",
         "1 has none.", "%lld have none.", "%lld canceled and %lld diverted.", "%lld canceled.", "%lld diverted.",
-        "Late means any minute after schedule.",
+        "Late means any minute after schedule.", "%lld of %lld flights that left late",
     ]
+
+    /// A flight's number, its airline when an import has no number, or "Private".
+    static func name(_ f: PastFlight, reference: ReferenceData) -> String {
+        if f.ident.isEmpty, let key = f.airline, !key.isEmpty { return reference.airline(key)?.name ?? key }
+        return UIText.localized(Format.ident(f))
+    }
+
+    /// "March", "mars": a month by its number, in the app's language.
+    static func month(_ number: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = FlightActivityDisplay.uiLocale
+        let name = calendar.standaloneMonthSymbols[number - 1]
+        return name.prefix(1).localizedUppercase + name.dropFirst()
+    }
 
     /// "21 of 47 flights": those with an arrival time (`basis` says what late means and what is left out).
     static func shareLine(_ s: DelayReport.Share) -> String {

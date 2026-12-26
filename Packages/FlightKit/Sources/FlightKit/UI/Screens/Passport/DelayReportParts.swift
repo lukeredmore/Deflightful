@@ -296,6 +296,30 @@ struct ShareBarRow<Leading: View>: View {
     }
 }
 
+/// A label on the left and its figure on the right; the figure goes under when the two do not fit.
+struct StatRow: View {
+    var label: String
+    var value: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) { name.lineLimit(1); Spacer(minLength: 0); figure.lineLimit(1) }
+            VStack(alignment: .leading, spacing: 2) { name; figure }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .scaledPadding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        Text(ui: label).scaledFont(16, weight: .medium).foregroundStyle(Theme.primary)
+    }
+
+    private var figure: some View {
+        Text(verbatim: value).scaledFont(16).monospacedDigit().foregroundStyle(Theme.secondary)
+    }
+}
+
 /// A rounded track with its fill.
 struct Bar: View {
     var fraction: Double

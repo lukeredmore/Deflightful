@@ -111,6 +111,23 @@ enum AircraftStatsCopy {
             .map { Slice(label: $0.0, count: $0.1, percent: percent($0.1, of: total)) }
     }
 
+    /// The makers by flights, three slices at most: past three, the small ones fold into "Other". Empty with
+    /// a single maker: nothing to split.
+    static func makers(_ all: [FlightCore.Share]) -> [Slice] {
+        guard all.count > 1 else { return [] }
+        let total = all.reduce(0) { $0 + $1.flights }
+        var rows = all.map { ($0.key, $0.flights) }
+        if rows.count > 3 { rows = rows.prefix(2) + [("Other", rows.dropFirst(2).reduce(0) { $0 + $1.1 })] }
+        return rows.map { Slice(label: $0.0, count: $0.1, percent: percent($0.1, of: total)) }
+    }
+
+    /// "Mar 2026", the month of a flight at its origin.
+    static func month(_ f: FlightKit.PastFlight) -> String {
+        f.date.formatted(Date.FormatStyle(locale: FlightActivityDisplay.uiLocale,
+                                          timeZone: TimeZone(identifier: f.originTz ?? "UTC") ?? .gmt)
+            .month(.abbreviated).year())
+    }
+
     /// "Favorite seat", "20D (2 times)".
     static func favoriteSeat(_ s: AircraftStats) -> (title: String, value: String)? {
         s.favouriteSeat.map { ("Favorite seat", "\($0.seat) (\($0.flights) \($0.flights == 1 ? "time" : "times"))") }

@@ -192,8 +192,6 @@ struct RankedBars: View {
 
     /// A code row's bar, as a share of the row's height.
     static let codeBar: CGFloat = 0.7
-    /// How far a code row's bar sits under its code, as a share of the row's height.
-    static let codeDrop: CGFloat = 0.5
     /// An airline row's mark and bar, as shares of the row's height.
     static let markSize: CGFloat = 0.9
     static let markBar: CGFloat = 0.68
@@ -201,13 +199,10 @@ struct RankedBars: View {
     var body: some View {
         let rows = PassportLists.visible(items, limit: PassportLists.barLimit, expanded: showMore)
         let top = max(items.map(\.value).max() ?? 1, 1)
-        let codes = rows.contains { if case .code = $0.label { true } else { false } }
         VStack(alignment: .leading, spacing: 0) {
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 0) {
                 ForEach(rows) { item in row(item, top: top) }
             }
-            // The last code's bar hangs below its row.
-            .padding(.bottom, codes ? codeRow * Self.codeDrop : 0)
             if PassportLists.showsToggle(count: items.count, limit: PassportLists.barLimit, expanded: showMore) {
                 ShowMoreButton(expanded: $showMore, noun: noun, limit: PassportLists.barLimit)
                     .scaledPadding(.top, 8)
@@ -228,7 +223,6 @@ struct RankedBars: View {
                     .frame(height: codeRow, alignment: .center)
                     .accessibilityLabel("\(code), \(item.caption)")
                 BarRow(fraction: fraction, caption: item.caption, height: codeRow * Self.codeBar, tint: tint)
-                    .offset(y: codeRow * Self.codeDrop)
                     .frame(height: codeRow)
                     .accessibilityHidden(true)
             }

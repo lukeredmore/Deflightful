@@ -4,7 +4,7 @@ import FlightCore
 
 /// Aircraft stats, opened from the most flown aircraft card: on the light blue page, the totals and the
 /// most flown type, then the blueprint panels (frequented tail, cabin classes and seats with their shares);
-/// on the dark page under them, the aircraft types, the trip reasons, the other tails and,
+/// on the dark page under them, the aircraft types, the makers, the first flight on each type, the trip reasons, the other tails and,
 /// when delivery dates are known, the age chart with the newest and oldest aircraft.
 struct AircraftStatsView: View {
     @Bindable var store: PassportStore
@@ -67,6 +67,8 @@ struct AircraftStatsView: View {
         let s = store.aircraft
         if s.totalTypes > 0 {
             AircraftTypesSection(stats: s, year: store.year)
+            MakersSection(stats: s)
+            NewTypesSection(types: store.newTypes, year: store.year)
             ReasonSection(stats: s)
             FrequentTailsSection(tails: s.tails, year: store.year)
             if AircraftStatsCopy.showsAges(s) { AircraftAgeSection(stats: s) }
@@ -125,6 +127,56 @@ struct AircraftTypesSection: View {
                            tint: AircraftStatsCopy.blue)
             }
             .environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+// MARK: - Makers
+
+/// Airbus or Boeing: whose aircraft the traveller flew.
+struct MakersSection: View {
+    var stats: AircraftStats
+
+    var body: some View {
+        let makers = AircraftStatsCopy.makers(stats.manufacturers)
+        if !makers.isEmpty {
+            PassportSection(title: "Makers") {
+                ShareSplit(slices: makers)
+                    .scaledPadding(.top, 10)
+                    .environment(\.colorScheme, .dark)
+            }
+        }
+    }
+}
+
+// MARK: - New types
+
+/// The types flown for the first time, with the month of that flight.
+struct NewTypesSection: View {
+    var types: [FirstFlight]
+    var year: Int?
+    @State private var opened: Set<Int> = []
+    @Environment(\.reference) private var reference
+    static let limit = 5
+
+    var body: some View {
+        if !types.isEmpty {
+            PassportSection(title: "First flight on each type") {
+                list(showMore: openBinding($opened, year: year))
+                    .environment(\.colorScheme, .dark)
+            }
+        }
+    }
+
+    private func list(showMore: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(PassportLists.visible(types, limit: Self.limit, expanded: showMore.wrappedValue)) { t in
+                StatRow(label: AircraftStatsCopy.typeName(t.icaoType, reference: reference) ?? t.icaoType,
+                        value: AircraftStatsCopy.month(t.flight))
+            }
+            if PassportLists.showsToggle(count: types.count, limit: Self.limit, expanded: showMore.wrappedValue) {
+                ShowMoreButton(expanded: showMore, noun: "aircraft types", limit: Self.limit).scaledPadding(.top, 8)
+            }
         }
     }
 }

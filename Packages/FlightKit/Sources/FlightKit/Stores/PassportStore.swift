@@ -133,6 +133,9 @@ public final class PassportStore {
     /// `mapped` cut to the selected year, for the liveries (`topAirline`).
     private var mappedInYear: [PastFlight] = []
 
+    /// The aircraft types first flown in the selected year (all of them for all time), latest first.
+    public private(set) var newTypes: [FirstFlight] = []
+
     /// CO2 for one passenger over the selected year's flights (`FlightEmissions`, economy when the class is
     /// not noted), and how many flights it counts (canceled and private ones add nothing).
     public private(set) var emissions: (kilograms: Double, flights: Int) = (0, 0)
@@ -402,6 +405,7 @@ public final class PassportStore {
         var delayReport: DelayReport
         var detail: PassportDetail
         var aircraft: AircraftStats
+        var newTypes: [FirstFlight]
         var emissions: (kilograms: Double, flights: Int)
         var mostDelayed: [PastFlight]
     }
@@ -410,7 +414,7 @@ public final class PassportStore {
         let f = figures[year] ?? work(out: year)
         figures[year] = f
         flights = f.flights; mappedInYear = f.mappedInYear; stats = f.stats; delayReport = f.delayReport
-        detail = f.detail; aircraft = f.aircraft; emissions = f.emissions; mostDelayed = f.mostDelayed
+        detail = f.detail; aircraft = f.aircraft; newTypes = f.newTypes; emissions = f.emissions; mostDelayed = f.mostDelayed
         revision += 1
     }
 
@@ -423,7 +427,27 @@ public final class PassportStore {
             detail: FlightCore.computePassportDetail(flights: core, year: y, countries: countries),
             aircraft: FlightCore.computeAircraftStats(flights: core, year: y, types: types, facts: facts.map(\.coreFact),
                                                       asOf: Int64(asOf.timeIntervalSince1970)),
+            newTypes: FirstFlight.types(mapped).filter { year == nil || $0.flight.localYear == year },
             emissions: FlightEmissions.total(kept), mostDelayed: PassportPicks.mostDelayed(kept))
+    }
+}
+
+/// The first flight on an aircraft type.
+public struct FirstFlight: Sendable, Equatable, Identifiable {
+    /// Upper case, as the core keys its types.
+    public var icaoType: String
+    public var flight: PastFlight
+    public var id: String { icaoType }
+
+    /// One per type in `flights`, latest first; canceled flights and those without a type say nothing.
+    static func types(_ flights: [PastFlight]) -> [FirstFlight] {
+        var first: [String: PastFlight] = [:]
+        for f in flights where f.status != .canceled {
+            guard let type = PassportStore.registrationKey(f.aircraftType) else { continue }
+            if first[type].map({ f.date < $0.date }) ?? true { first[type] = f }
+        }
+        return first.map { FirstFlight(icaoType: $0.key, flight: $0.value) }
+            .sorted { ($1.flight.date, $0.icaoType) < ($0.flight.date, $1.icaoType) }
     }
 }
 
