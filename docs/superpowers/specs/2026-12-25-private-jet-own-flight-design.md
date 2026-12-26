@@ -1,6 +1,6 @@
 # Private jets: my own flight
 
-Date: 2026-12-25. Board: FL-50. Status: draft, waiting for the owner's review.
+Date: 2026-12-25. Board: FL-50. Status: approved by the owner on 2026-12-25.
 
 ## Why
 
