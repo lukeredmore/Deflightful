@@ -6,8 +6,6 @@ struct PassportCard: View {
     /// The year of the figures; nil for all of them.
     var year: Int? = nil
     var units: Units
-    /// The lines between the headline and the foot row (`PassportCardFacts`), on the Passport tab only.
-    var facts: [CardFact] = []
     var onOpen: () -> Void = {}
 
     static let ink = Color.white
@@ -19,9 +17,7 @@ struct PassportCard: View {
         Button(action: onOpen) { face() }
             .buttonStyle(CardPressStyle(cornerRadius: Self.radius))
             .accessibilityLabel("Soma Flight Passport, all flight stats")
-            .accessibilityValue(Text(verbatim: PassportCardFacts.spoken(
-                headline: Format.words("\(stats.flights) flights, \(TravelFacts.distance(stats.distanceKm, units.distance))"),
-                facts)))
+            .accessibilityValue("\(stats.flights) flights, \(TravelFacts.distance(stats.distanceKm, units.distance))")
             .cardShare("Passport", ink: Self.ink) { face(row: false) }
     }
 
@@ -76,7 +72,6 @@ struct PassportCard: View {
             }
             .scaledPadding(.top, 12)
             if row {
-                CardFactList(facts: facts, ink: Self.ink, soft: Self.soft)
                 CardRow(title: "All Flight Stats", fill: .white.opacity(0.12), ink: Self.ink)
                     .scaledPadding(.top, 18)
             }
@@ -144,8 +139,6 @@ struct PassportCard: View {
 struct DelaysCard: View {
     /// The Delay Report's figures, so the card and the report page agree (any minute after schedule is late).
     var report: DelayReport
-    /// The lines between the headline and the foot row (`PassportCardFacts`), on the Passport tab only.
-    var facts: [CardFact] = []
     var onOpen: () -> Void = {}
 
     static let soft = Color(red: 1.0, green: 0.72, blue: 0.70)
@@ -155,7 +148,7 @@ struct DelaysCard: View {
         Button(action: onOpen) { face() }
             .buttonStyle(CardPressStyle(cornerRadius: PassportCard.radius))
             .accessibilityLabel("Delays, all delay stats")
-            .accessibilityValue(Text(verbatim: PassportCardFacts.spoken(headline: "\(lost.value) \(lost.caption)", facts)))
+            .accessibilityValue("\(lost.value) \(lost.caption)")
             .cardShare("Delays", ink: .white) { face(row: false) }
     }
 
@@ -180,7 +173,6 @@ struct DelaysCard: View {
                 .foregroundStyle(Self.soft)
                 .scaledPadding(.top, 4)
             if row {
-                CardFactList(facts: facts, ink: .white, soft: Self.soft)
                 CardRow(title: "All Delay Stats", fill: .white.opacity(0.13), ink: .white)
                     .scaledPadding(.top, 18)
             }
@@ -212,8 +204,6 @@ struct AircraftCard: View {
     var type: AircraftType?
     var airline: Airline?
     var count: Int
-    /// The lines between the headline and the foot row (`PassportCardFacts`), on the Passport tab only.
-    var facts: [CardFact] = []
     var onOpen: () -> Void = {}
 
     static let ink = Color(red: 0.11, green: 0.18, blue: 0.34)
@@ -222,7 +212,7 @@ struct AircraftCard: View {
         Button(action: onOpen) { face() }
             .buttonStyle(CardPressStyle(cornerRadius: PassportCard.radius))
             .accessibilityLabel("Most flown aircraft, all aircraft stats")
-            .accessibilityValue(Text(verbatim: PassportCardFacts.spoken(headline: "\(name), \(flightsText)", facts)))
+            .accessibilityValue("\(name), \(flightsText)")
             .cardShare("Most flown aircraft", ink: Self.ink) { face(row: false) }
     }
 
@@ -251,7 +241,6 @@ struct AircraftCard: View {
                 .frame(maxWidth: .infinity)
                 .scaledPadding(.top, 14)
             if row {
-                CardFactList(facts: facts, ink: Self.ink, soft: Self.ink.opacity(0.75))
                 CardRow(title: "All Aircraft Stats", fill: Self.ink.opacity(0.07), ink: Self.ink)
                     .scaledPadding(.top, 14)
             }
