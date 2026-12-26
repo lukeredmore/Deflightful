@@ -161,6 +161,7 @@ import FlightImportKit
         ("AF 84 SFO ✈︎ CDG", "", "AF84", "SFO", "CDG", .strong),
         ("Flight to Chicago (AA 3405)", "Wilkes-Barre/Scranton AVP", "AA3405", "AVP", "ORD", .strong),
         ("Flight to Seattle (AA 2392)", "Chicago ORD", "AA2392", "ORD", "SEA", .strong),
+        ("Flight to Chicago O'Hare (AA 3405)", "Wilkes-Barre/Scranton AVP", "AA3405", "AVP", "ORD", .strong),
         ("Flight to Wilkes-Barre/Scranton (AA 6554)", "PHL", "AA6554", "PHL", "AVP", .strong),
     ] as [(String, String, String, String?, String?, CalendarFlightMatcher.Strength)])
     func titlesThatAreFlights(title: String, location: String, ident: String, origin: String?, destination: String?,
@@ -290,8 +291,14 @@ import FlightImportKit
         let svc = StubFlights(found: [Self.af83])
         let far = UpcomingFlight(ident: "AF83", day: LocalDay(year: 2026, month: 11, day: 20))
         #expect(await ImportFollower.follow(far, flights: svc, reference: Self.reference, airport: Self.directory.lookup,
-                                            now: Self.now, zone: Self.utc) == .later)
+                                            now: Self.now, zone: Self.utc, reach: 2) == .later)
+        let farFlight = Flight(providerId: "AFR83-20", ident: "AF83", originIcao: "KSFO", originIata: "SFO",
+                               destinationIcao: "LFPG", destinationIata: "CDG", scheduledOut: Self.iso("2026-11-20T22:35:00Z"))
+        let farSvc = StubFlights(found: [farFlight])
+        #expect(await ImportFollower.follow(far, flights: farSvc, reference: Self.reference, airport: Self.directory.lookup,
+                                            now: Self.now, zone: Self.utc, reach: 30) == .followed(farFlight))
         #expect(await svc.lookups.isEmpty)
+        #expect(await farSvc.lookups.count == 1)
         let gone = UpcomingFlight(ident: "AF83", day: LocalDay(year: 2026, month: 10, day: 20))
         #expect(await ImportFollower.follow(gone, flights: svc, reference: Self.reference, airport: Self.directory.lookup,
                                             now: Self.now, zone: Self.utc) == .gone)

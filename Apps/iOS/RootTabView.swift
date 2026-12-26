@@ -318,7 +318,8 @@ struct RootTabView: View {
                           profile: home.profile,
                           travelTools: TravelToolsSource(store: home.passport, lookup: env.lookup,
                                                          travellerName: home.profile.displayName),
-                          flights: home.myFlights)
+                          flights: home.myFlights,
+                          onFollowAheadChanged: { Task { await home.followWaiting() } })
                 .environment(\.units, units)
         }
         // An invitation link the app was opened with: accept or decline.
@@ -581,6 +582,7 @@ private struct SettingsSheet: View {
     var profile: ProfileStore?
     var travelTools: TravelToolsSource?
     var flights: MyFlightsStore?
+    var onFollowAheadChanged: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -589,7 +591,8 @@ private struct SettingsSheet: View {
         // its own X over this one.
         SettingsView(session: session, units: $units, history: history, onDeleteAccount: onDeleteAccount,
                      notifications: notifications, calendar: calendar, friends: friends, profile: profile,
-                     travelTools: travelTools, flights: flights, onClose: { dismiss() })
+                     travelTools: travelTools, flights: flights, onClose: { dismiss() },
+                     onFollowAheadChanged: onFollowAheadChanged)
         .presentationDetents([.large])
         .presentationBackground(Theme.background)
         .presentationCornerRadius(Theme.sheetRadius)
