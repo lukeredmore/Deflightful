@@ -35,7 +35,7 @@
 - FL-42 P2 Couche météo des précipitations sur le globe (à la place de la 3D) `since:2026-12-22`
   Reste : Poussée et installée sur l'iPhone 18 Pro Max de Quentin (version 202612222107). Reste : fluidité du globe avec la pluie sur ce téléphone, vue iPad et Duo, message en cas d'échec réseau. Pas de bouton sur Mac ni sur le web. Source : Environment Canada (prévision mondiale, sans clé, usage commercial permis). RainViewer écarté (usage personnel seulement). Mention Environment Canada vérifiée le 2026-12-23, lien vers la licence ajouté. Tour de contrôle dans sa propre bulle (ce98accc).
 - FL-50 P2 Jets privés : suivi par immatriculation, spec à partir de mon propre vol `since:2026-12-25`
-  Reste : tâches 1 à 14 du plan docs/superpowers/plans/2026-12-25-private-jet-own-flight.md, en sous-agents, arrêt au point de contrôle A. Accord écrit adsb.lol avant sortie publique.
+  Reste : Tâches 1 à 7 et 7b (aéroports d'affaires) finies et relues. Tâche 7 : plantage du bouton « Retirer l'arrivée » corrigé avant clôture. Tâche 8 (page du vol privé, essai simulateur) en cours au moment de la coupure, état à vérifier (git status). Reste : correction 7b (53 aéroports à vols réguliers classés affaires, retirer l'aéroport fermé et « North Pole Santa »), tâches 8 à 14 du plan docs/superpowers/plans/2026-12-25-private-jet-own-flight.md, widgets et arrêt au point de contrôle A. À confirmer par Quentin : aéroports d'affaires ajoutés et tutoiement des nouveaux textes (choix de l'agent). Accord écrit adsb.lol avant sortie publique.
 
 ## Blocked
 - FL-7 P1 Clé APNs et mise en prod des notifications
