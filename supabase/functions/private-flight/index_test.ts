@@ -87,6 +87,18 @@ async function eventsOf(id: string) {
   if (r.error) throw r.error;
   return r.data;
 }
+async function addMonth(user: string, length: number) {
+  const r = await db.from("private_flight_adds").insert(
+    Array.from({ length }, () => ({ user_id: user })),
+  );
+  if (r.error) throw r.error;
+}
+async function addsOf(user: string) {
+  const r = await db.from("private_flight_adds").select("user_id")
+    .eq("user_id", user);
+  if (r.error) throw r.error;
+  return r.data;
+}
 /** A private flight of `user` that leaves at 14:00, an hour before NOW. */
 const leaving = (user: string, over: Record<string, unknown> = {}) =>
   insertPrivateFlight(db, user, {
@@ -160,6 +172,9 @@ const INVALID: [string, Record<string, unknown>][] = [
   ["departure without a zone", { departure: "2026-12-25T18:00:00" }],
   ["arrival at departure", { arrival: FORM.departure }],
   ["arrival before departure", { arrival: iso(2 * HOUR) }],
+  ["arrival over 24 hours after departure", {
+    arrival: iso(27 * HOUR + 60_000),
+  }],
   ["unreadable arrival", { arrival: "soon" }],
   ["unknown aircraft type", { aircraftType: "ZZZ9" }],
   ["aircraft type of another kind", { aircraftType: 6 }],
@@ -209,10 +224,7 @@ test(db, "the free plan's follows limit private flights", async () => {
 
 test(db, "10 private flights a month, then rate_limited", async () => {
   const a = await makeUser(db, "pro");
-  const r = await db.from("private_flight_adds").insert(
-    Array.from({ length: 10 }, () => ({ user_id: a })),
-  );
-  if (r.error) throw r.error;
+  await addMonth(a, 10);
   await refused(await send("POST", a, FORM), 429, "rate_limited");
 });
 
@@ -362,7 +374,7 @@ test(
       position_lat: 49,
       position_lon: 2.5,
     });
-    const edit = { ...FORM, flightId: id, arrival: iso(14 * HOUR) };
+    const edit = { ...FORM, flightId: id, arrival: iso(27 * HOUR) };
     await setTrack(id, {
       icao24: "39abcd",
       state: "blocked",
@@ -371,7 +383,7 @@ test(
     const { flight } = await ok(await send("PATCH", a, edit));
     assertEquals(
       [t(flight.scheduled_in), flight.estimated_in, flight.position_lat],
-      [iso(14 * HOUR), null, 49],
+      [iso(27 * HOUR), null, 49],
     );
     let track = await trackOf(id);
     assertEquals([track.icao24, track.state, track.asked_at], [
@@ -389,7 +401,7 @@ test(
 test(db, "an edit is checked like a creation", async () => {
   const a = await makeUser(db);
   const { id } = await leaving(a);
-  const before = await flightOf(id);
+  const before = [await flightOf(id), await trackOf(id)];
   for (const [name, over] of INVALID) {
     const res = await send("PATCH", a, { ...FORM, flightId: id, ...over });
     const body = await res.json();
@@ -406,7 +418,7 @@ test(db, "an edit is checked like a creation", async () => {
       "out_of_window",
     );
   }
-  assertEquals(await flightOf(id), before);
+  assertEquals([await flightOf(id), await trackOf(id)], before);
 });
 
 test(db, "no edit or cancel after take-off, landing or cancel", async () => {
@@ -438,7 +450,85 @@ test(db, "no edit or cancel after take-off, landing or cancel", async () => {
   }
 });
 
+test(
+  db,
+  "another registration counts as an add, other edits are free",
+  async () => {
+    const a = await makeUser(db);
+    const { id } = await leaving(a);
+    await addMonth(a, 9);
+    await setTrack(id, { icao24: "39abcd", state: "tracked" });
+    const before = [await flightOf(id), await trackOf(id)];
+    await refused(
+      await send("PATCH", a, { ...FORM, flightId: id }),
+      429,
+      "rate_limited",
+    );
+    assertEquals([await flightOf(id), await trackOf(id)], before);
+    const { registration } = before[0];
+    await ok(await send("PATCH", a, { ...FORM, registration, flightId: id }));
+    assertEquals((await addsOf(a)).length, 10);
+  },
+);
+
+test(db, "an edit cannot become another flight of the traveller", async () => {
+  const a = await makeUser(db);
+  await ok(await send("POST", a, FORM));
+  const { id } = await leaving(a);
+  await setTrack(id, { icao24: "39abcd", state: "tracked" });
+  const before = [await flightOf(id), await trackOf(id)];
+  const departure = iso(4 * HOUR);
+  await refused(
+    await send("PATCH", a, { ...FORM, departure, flightId: id }),
+    409,
+    "invalid_request",
+  );
+  assertEquals([await flightOf(id), await trackOf(id)], before);
+  assertEquals((await addsOf(a)).length, 2);
+});
+
+test(db, "an edit turns tracking on or off with its source", async () => {
+  const a = await makeUser(db);
+  const { flight } = await ok(await send("POST", a, FORM, deps({})));
+  const edit = { ...FORM, flightId: flight.id };
+  assertEquals((await trackOf(flight.id)).state, "off");
+  await ok(await send("PATCH", a, edit));
+  assertEquals((await trackOf(flight.id)).state, "waiting");
+  await setTrack(flight.id, { state: "done" });
+  await ok(await send("PATCH", a, edit, deps({})));
+  assertEquals((await trackOf(flight.id)).state, "off");
+});
+
 // MARK: Actions
+
+test(
+  db,
+  "a typed time is at most 12 hours before the planned departure",
+  async () => {
+    const a = await makeUser(db);
+    const { id } = await leaving(a);
+    const before = [await flightOf(id), await trackOf(id)];
+    for (const action of ["took_off", "landed"]) {
+      for (
+        const at of [
+          iso(-13 * HOUR - 1),
+          "2001-01-01T00:00:00Z",
+          "0000-01-01T00:00:00Z",
+          "0001-01-01T00:00:00+05:00",
+        ]
+      ) {
+        await refused(
+          await send("POST", a, { flightId: id, action, at }),
+          400,
+          "invalid_request",
+        );
+      }
+    }
+    assertEquals([await flightOf(id), await trackOf(id)], before);
+    const at = iso(-13 * HOUR);
+    await ok(await send("POST", a, { flightId: id, action: "took_off", at }));
+  },
+);
 
 test(db, "took_off stores the typed time and sends nothing", async () => {
   const a = await makeUser(db);
@@ -584,34 +674,17 @@ test(db, "canceled ends the flight before take-off", async () => {
   assertEquals(await eventsOf(id), []);
 });
 
-// MARK: The tracking job writes between our read and our write
+// MARK: Something else writes between our read and our write
 
-/** `db`, but `write` runs once, just before the first update of flights is sent. */
+/** `db`, but `write` runs just before the function that changes the flight is called. */
 function racing(write: () => Promise<void>) {
-  let done = false;
   return {
-    rpc: db.rpc.bind(db),
-    from(table: string) {
-      const q = db.from(table);
-      if (table !== "flights") return q;
-      const update = q.update.bind(q);
-      // deno-lint-ignore no-explicit-any
-      (q as any).update = (values: any) => {
-        const b = update(values);
-        const then = b.then.bind(b);
-        // deno-lint-ignore no-explicit-any
-        (b as any).then = (res: any, rej: any) =>
-          (done ? Promise.resolve() : (done = true, write()))
-            .then(() => then(res, rej));
-        return b;
-      };
-      return q;
+    from: db.from.bind(db),
+    async rpc(name: string, args: Record<string, unknown>) {
+      if (/^(edit|act_on)_private_flight$/.test(name)) await write();
+      return await db.rpc(name, args);
     },
   } as unknown as typeof db;
-}
-async function setFlight(id: string, over: Record<string, unknown>) {
-  const r = await db.from("flights").update(over).eq("id", id);
-  if (r.error) throw r.error;
 }
 
 test(
@@ -626,37 +699,59 @@ test(
       start: Record<string, unknown> = {},
     ) => {
       const { id } = await leaving(a, start);
+      let after: unknown;
       const res = await send(method, a, { ...body, flightId: id }, {
         ...deps(),
-        db: racing(() => setFlight(id, job)),
+        db: racing(async () => {
+          await setTrack(id, { icao24: "39abcd", state: "tracked" });
+          const r = await db.from("flights").update(job).eq("id", id);
+          if (r.error) throw r.error;
+          after = [await flightOf(id), await trackOf(id)];
+        }),
       });
-      const f = await flightOf(id);
-      return { status: res.status, f };
+      // What the job wrote stays, flight and track.
+      assertEquals([await flightOf(id), await trackOf(id)], after);
+      await refused(res, res.status, "invalid_request");
+      return res.status;
     };
     const landed = { status: "landed", actual_on: iso(-60_000) };
-
-    const edit = await race("PATCH", FORM, EN_ROUTE);
-    assertEquals([edit.status, edit.f.status], [409, "en_route"]);
-    assertEquals(edit.f.registration !== "F-HTYM", true);
-
-    const cancel = await race("POST", { action: "canceled" }, EN_ROUTE);
-    assertEquals([cancel.status, cancel.f.status], [409, "en_route"]);
-
-    const off = await race("POST", { action: "took_off" }, landed, EN_ROUTE);
-    assertEquals([off.status, off.f.status], [409, "landed"]);
-
-    const on = await race(
-      "POST",
-      { action: "landed", at: iso(-55 * 60_000) },
-      EN_ROUTE,
+    assertEquals(await race("PATCH", FORM, EN_ROUTE), 409);
+    assertEquals(await race("POST", { action: "canceled" }, EN_ROUTE), 409);
+    assertEquals(
+      await race("POST", { action: "took_off" }, landed, EN_ROUTE),
+      409,
     );
-    assertEquals([on.status, on.f.status, on.f.actual_on], [
-      400,
-      "en_route",
-      null,
-    ]);
+    const early = { action: "landed", at: iso(-55 * 60_000) };
+    assertEquals(await race("POST", early, EN_ROUTE), 400);
+    assertEquals((await addsOf(a)).length, 4); // the four flights, not the lost edit
   },
 );
+
+test(db, "a flight removed meanwhile answers as unknown", async () => {
+  const a = await makeUser(db);
+  const { id } = await leaving(a);
+  const res = await send("PATCH", a, { ...FORM, flightId: id }, {
+    ...deps(),
+    db: racing(async () => {
+      const r = await db.from("flights").delete().eq("id", id);
+      if (r.error) throw r.error;
+    }),
+  });
+  await refused(res, 404, "not_found");
+});
+
+test(db, "edits at once cannot pass the monthly limit", async () => {
+  const a = await makeUser(db, "pro");
+  const ids = [(await leaving(a)).id, (await leaving(a)).id];
+  await addMonth(a, 7);
+  const answers = await Promise.all(
+    ids.map((flightId, i) =>
+      send("PATCH", a, { ...FORM, registration: `N${i + 1}AB`, flightId })
+    ),
+  );
+  assertEquals(answers.map((r) => r.status).sort(), [200, 429]);
+  assertEquals((await addsOf(a)).length, 10);
+});
 
 test(db, "the function starts and asks for a sign in", async () => {
   const serve = await loadIndexHandler(

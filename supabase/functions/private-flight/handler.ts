@@ -3,8 +3,9 @@
 //         also answers created: false with the flight there is when it was already added
 //   PATCH { flightId, ...the same fields } replaces them, until take-off
 //   POST  { flightId, action: "took_off" | "landed" | "canceled", at?, airport? } what the traveller says
-// Actions write the row directly, not through process_alert: a time the traveller types makes no event and
-// no push. The tracking job writes the same rows, so each change repeats its conditions in the UPDATE.
+// An action does not go through process_alert: a time the traveller types makes no event and no push. The
+// tracking job writes the same rows, so edits and actions are SQL functions (migration 20261225000003) that
+// lock the flight, check it and change it with its track in one transaction.
 // Removing a private flight is an unfollow (follow-flight). Logs carry the flight id only.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { resolveAirport } from "../_shared/airports.ts";
@@ -23,6 +24,8 @@ import type { Env } from "../_shared/providers/select.ts";
 export const PRIVATE_MAX_PER_HOUR = 60;
 export const PAST_MS = 12 * 3_600_000;
 export const AHEAD_MS = 30 * 24 * 3_600_000;
+/** The longest flight a traveller can type: it bounds how long tracking runs. */
+export const MAX_FLIGHT_MS = 24 * 3_600_000;
 /** A phone clock this far ahead still means now. */
 export const CLOCK_SKEW_MS = 60_000;
 
@@ -36,7 +39,6 @@ export interface Deps {
 type Body = Record<string, unknown>;
 interface Flight {
   id: string;
-  registration: string | null;
   status: string;
   actual_off: string | null;
 }
@@ -45,16 +47,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
-/** Statuses before take-off (with no actual_off), and those an action may start from. */
+/** With no actual_off, a flight that has not left. */
 const BEFORE_TAKE_OFF = ["scheduled", "departed", "unknown"];
-const NOT_LANDED = [...BEFORE_TAKE_OFF, "en_route"];
-/** Landed again: a correction of the time or the airport. */
-const CAN_LAND = [...NOT_LANDED, "landed"];
 
 const invalid = (message: string) =>
   new ApiError("invalid_request", 400, message);
-const tooLate = (message: string) =>
-  new ApiError("invalid_request", 409, message);
 
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   try {
@@ -104,7 +101,8 @@ interface Plan {
 
 function instant(raw: unknown, name: string): Date {
   const at = new Date(typeof raw === "string" && ISO.test(raw) ? raw : NaN);
-  if (Number.isNaN(at.getTime())) {
+  // Postgres has no year 0.
+  if (Number.isNaN(at.getTime()) || at.getUTCFullYear() < 1) {
     throw invalid(`${name} must be an ISO 8601 time with its zone`);
   }
   return at;
@@ -134,6 +132,9 @@ async function readPlan(
     : instant(body.arrival, "arrival");
   if (arrival && arrival <= out) {
     throw invalid("arrival must be after departure");
+  }
+  if (arrival && arrival.getTime() - out.getTime() > MAX_FLIGHT_MS) {
+    throw invalid("arrival must be within 24 hours of departure");
   }
 
   const [origin, destination] = await Promise.all([
@@ -198,15 +199,8 @@ async function create(deps: Deps, userId: string, body: Body, now: Date) {
     p_state: freshState(env),
   });
   if (error) throw new Error(`create_private_flight failed: ${error.message}`);
-  if (data.result === "plan_limit") {
-    throw new ApiError(
-      "plan_limit",
-      403,
-      "Free plan allows 3 followed flights",
-    );
-  }
-  if (data.result === "monthly_limit") {
-    throw new ApiError("rate_limited", 429, "10 private flights in 30 days");
+  if (data.result !== "ok" && data.result !== "exists") {
+    throw refusal(data.result);
   }
   return {
     flight: await loadOwn(db, userId, data.flight_id),
@@ -217,61 +211,23 @@ async function create(deps: Deps, userId: string, body: Body, now: Date) {
 async function edit(deps: Deps, userId: string, body: Body, now: Date) {
   const { db, env } = deps;
   const flight = await loadOwn(db, userId, flightIdOf(body));
-  refuseAfterTakeOff(flight);
-  const plan = await readPlan(db, body, now);
-
-  // The track goes first: if the second write fails, the same edit sent again finds the old registration
-  // still there and resets it again. The other way round would keep following the old aircraft.
-  const otherAircraft = plan.registration !== flight.registration;
-  await writeTrack(
-    db,
-    flight.id,
-    otherAircraft
-      ? {
-        icao24: null,
-        state: freshState(env),
-        last_seen_at: null,
-        last_checked_at: null,
-        asked_at: null,
-      }
-      : { asked_at: null },
-  );
-  if (!otherAircraft) {
-    // Tracking had given up on the old times.
-    const { error } = await db.from("private_flight_tracks")
-      .update({ state: freshState(env) })
-      .eq("flight_id", flight.id).eq("state", "done");
-    if (error) throw new Error(`track write failed: ${error.message}`);
+  // Said before the fields are checked: an old departure would answer out_of_window instead.
+  if (flight.actual_off || !BEFORE_TAKE_OFF.includes(flight.status)) {
+    throw refusal("too_late");
   }
-
-  const { data, error } = await db.from("flights").update({
-    ident: plan.registration,
-    registration: plan.registration,
-    aircraft_type: plan.type,
-    origin_icao: plan.origin.icao,
-    origin_iata: plan.origin.iata,
-    destination_icao: plan.destination.icao,
-    destination_iata: plan.destination.iata,
-    scheduled_out: plan.out,
-    scheduled_in: plan.estimated ? null : plan.in,
-    estimated_in: plan.estimated ? plan.in : null,
-    ...(otherAircraft
-      ? {
-        position_lat: null,
-        position_lon: null,
-        position_altitude_ft: null,
-        position_ground_speed_kt: null,
-        position_heading: null,
-        position_at: null,
-      }
-      : {}),
-    updated_at: now.toISOString(),
-  }).eq("id", flight.id).eq("owner_id", userId)
-    .in("status", BEFORE_TAKE_OFF).is("actual_off", null)
-    .select().maybeSingle();
-  if (error) throw new Error(`flight write failed: ${error.message}`);
-  return data ??
-    await lostRace(db, userId, flight.id, refuseAfterTakeOff);
+  const plan = await readPlan(db, body, now);
+  return await change(db, "edit_private_flight", {
+    p_user: userId,
+    p_flight: flight.id,
+    p_registration: plan.registration,
+    p_origin: plan.origin.icao,
+    p_destination: plan.destination.icao,
+    p_out: plan.out,
+    p_in: plan.in,
+    p_in_estimated: plan.estimated,
+    p_type: plan.type,
+    p_state: freshState(env),
+  });
 }
 
 // MARK: Actions
@@ -282,64 +238,21 @@ async function act(
   body: Body,
   now: Date,
 ) {
-  const flight = await loadOwn(db, userId, flightIdOf(body));
-  const updated_at = now.toISOString();
-  const row = () => db.from("flights");
-  let write;
-  let check: (f: Flight) => void;
-  let track: Record<string, unknown>;
-
-  switch (body.action) {
-    case "took_off": {
-      const at = saidAt(body.at, now);
-      check = (f) => {
-        if (!NOT_LANDED.includes(f.status)) throw tooLate("Flight is over");
-      };
-      write = row().update({ actual_off: at, status: "en_route", updated_at })
-        .in("status", NOT_LANDED);
-      track = { off_source: "entered" };
-      break;
-    }
-    case "landed": {
-      const at = saidAt(body.at, now);
-      check = (f) => {
-        if (!CAN_LAND.includes(f.status)) throw tooLate("Flight is over");
-        if (f.actual_off && new Date(at) < new Date(f.actual_off)) {
-          throw invalid("at is before take-off");
-        }
-      };
-      const airport = body.airport == null
-        ? null
-        : await loadAirport(db, body.airport);
-      write = row().update({
-        actual_on: at,
-        status: "landed",
-        ...(airport
-          ? { destination_icao: airport.icao, destination_iata: airport.iata }
-          : {}),
-        updated_at,
-      }).in("status", CAN_LAND)
-        .or(`actual_off.is.null,actual_off.lte.${at}`);
-      track = { on_source: "entered", state: "done" };
-      break;
-    }
-    case "canceled":
-      check = refuseAfterTakeOff;
-      write = row().update({ status: "canceled", updated_at })
-        .in("status", BEFORE_TAKE_OFF).is("actual_off", null);
-      track = { state: "done" };
-      break;
-    default:
-      throw invalid("action must be took_off, landed or canceled");
+  const { id } = await loadOwn(db, userId, flightIdOf(body));
+  const { action } = body;
+  if (action !== "took_off" && action !== "landed" && action !== "canceled") {
+    throw invalid("action must be took_off, landed or canceled");
   }
-
-  check(flight);
-  const { data, error } = await write.eq("id", flight.id)
-    .eq("owner_id", userId).select().maybeSingle();
-  if (error) throw new Error(`flight write failed: ${error.message}`);
-  if (!data) return await lostRace(db, userId, flight.id, check);
-  await writeTrack(db, flight.id, track);
-  return data;
+  const airport = action === "landed" && body.airport != null
+    ? await resolveAirport(db, body.airport)
+    : null;
+  return await change(db, "act_on_private_flight", {
+    p_user: userId,
+    p_flight: id,
+    p_action: action,
+    p_at: action === "canceled" ? null : saidAt(body.at, now),
+    p_destination: airport,
+  });
 }
 
 /** The time of an action: now when absent, never later than now. */
@@ -370,33 +283,47 @@ async function loadOwn(
   const { data, error } = await db.from("flights").select()
     .eq("id", flightId).eq("owner_id", userId).maybeSingle();
   if (error) throw new Error(`flight read failed: ${error.message}`);
-  if (!data) throw new ApiError("not_found", 404, "Unknown flight");
+  if (!data) throw refusal("not_found");
   return data as Flight;
 }
 
-function refuseAfterTakeOff(f: Flight): void {
-  if (f.actual_off !== null || !BEFORE_TAKE_OFF.includes(f.status)) {
-    throw tooLate("Flight has left or is over");
+/** Runs a function of migration 20261225000003: the changed row, or its refusal as the answer it means. */
+async function change(
+  db: SupabaseClient,
+  name: "edit_private_flight" | "act_on_private_flight",
+  args: Record<string, unknown>,
+): Promise<Flight> {
+  const { data, error } = await db.rpc(name, args);
+  if (error) throw new Error(`${name} failed: ${error.message}`);
+  if (data.result !== "ok") throw refusal(data.result);
+  return data.flight as Flight;
+}
+
+function refusal(result: string): Error {
+  switch (result) {
+    case "not_found":
+      return new ApiError("not_found", 404, "Unknown flight");
+    case "too_late":
+      return new ApiError("invalid_request", 409, "Too late for this change");
+    case "exists":
+      return new ApiError(
+        "invalid_request",
+        409,
+        "Another flight has this registration and departure",
+      );
+    case "monthly_limit":
+      return new ApiError("rate_limited", 429, "10 private flights in 30 days");
+    case "plan_limit":
+      return new ApiError(
+        "plan_limit",
+        403,
+        "Free plan allows 3 followed flights",
+      );
+    case "too_early":
+      return invalid("at is over 12 hours before the planned departure");
+    case "before_take_off":
+      return invalid("at is before take-off");
+    default:
+      return new Error(`unknown result ${result}`);
   }
-}
-
-/** The update matched no row: the flight changed after it was read. Says why, from the row as it is now. */
-async function lostRace(
-  db: SupabaseClient,
-  userId: string,
-  flightId: string,
-  check: (f: Flight) => void,
-): Promise<never> {
-  check(await loadOwn(db, userId, flightId));
-  throw tooLate("Flight changed meanwhile");
-}
-
-async function writeTrack(
-  db: SupabaseClient,
-  flightId: string,
-  fields: Record<string, unknown>,
-): Promise<void> {
-  const { error } = await db.from("private_flight_tracks").update(fields)
-    .eq("flight_id", flightId);
-  if (error) throw new Error(`track write failed: ${error.message}`);
 }
