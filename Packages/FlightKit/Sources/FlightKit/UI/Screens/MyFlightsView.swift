@@ -370,7 +370,7 @@ public struct MyFlightsView: View {
     private var signIn: (() -> Void)? { requestSignIn.map { open in { open() } } }
 
     private func airline(_ f: Flight) -> Airline? {
-        f.operator.flatMap { reference.airline($0) } ?? reference.airline(ident: f.ident)
+        reference.airline(for: f)
     }
 }
 

@@ -158,18 +158,20 @@ public struct DelayReport: Equatable, Sendable {
                     net += m
                     buckets[Bucket.of(m), default: 0] += 1
                     let key = airlineKey(f)
-                    var share = airlineCounts[key] ?? Share(late: 0, of: 0)
-                    share.of += 1
-                    if m > 0 {
-                        share.late += 1
-                        lates.append(Late(flight: f, minutes: m))
-                        var loss = losses[key] ?? (0, 0, [:])
-                        loss.minutes += m
-                        loss.flights += 1
-                        if let t = f.aircraftType, !t.isEmpty { loss.types[t.uppercased(), default: 0] += 1 }
-                        losses[key] = loss
+                    if m > 0 { lates.append(Late(flight: f, minutes: m)) }
+                    if !key.isEmpty {
+                        var share = airlineCounts[key] ?? Share(late: 0, of: 0)
+                        share.of += 1
+                        if m > 0 {
+                            share.late += 1
+                            var loss = losses[key] ?? (0, 0, [:])
+                            loss.minutes += m
+                            loss.flights += 1
+                            if let t = f.aircraftType, !t.isEmpty { loss.types[t.uppercased(), default: 0] += 1 }
+                            losses[key] = loss
+                        }
+                        airlineCounts[key] = share
                     }
-                    airlineCounts[key] = share
                 } else {
                     noData += 1
                 }
@@ -215,6 +217,8 @@ public struct DelayReport: Equatable, Sendable {
     /// The airline a flight counts under: its airline, else the code its flight number starts with.
     static func airlineKey(_ f: PastFlight) -> String {
         if let a = f.airline?.trimmingCharacters(in: .whitespaces), !a.isEmpty { return a.uppercased() }
+        // A private flight has no airline: an empty key, which makes no airline row.
+        guard PastFlightRules.ident(f.ident) != nil else { return "" }
         return TravelFacts.airlineCode(ident: f.ident)
     }
 }

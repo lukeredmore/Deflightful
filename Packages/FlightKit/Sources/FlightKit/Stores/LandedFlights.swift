@@ -39,21 +39,28 @@ public enum LandedFlights {
         case .diverted: .diverted
         default: .completed
         }
-        return PastFlight(id: f.id, date: date, ident: f.ident, originIcao: f.originIcao,
-                          destinationIcao: f.destinationIcao, airline: f.operator, aircraftType: f.aircraftType,
+        // A private flight is archived with no number, airline or delay, only its registration kept.
+        let priv = f.isPrivate
+        return PastFlight(id: f.id, date: date, ident: priv ? "" : f.ident, originIcao: f.originIcao,
+                          destinationIcao: f.destinationIcao, airline: priv ? nil : f.operator, aircraftType: f.aircraftType,
                           registration: f.registration, distanceKm: distance, blockMinutes: block,
-                          delayMinutes: status == .completed ? max(0, arrival ?? 0) : 0, status: status,
+                          delayMinutes: status == .completed && !priv ? max(0, arrival ?? 0) : 0, status: status,
                           originTz: from?.tz, originCountry: from?.country, destinationCountry: to?.country,
                           airMinutes: air, source: .archive,
-                          arrivalDelayMinutes: status == .completed ? arrival : nil,
-                          departureDelayMinutes: departure)
+                          arrivalDelayMinutes: status == .completed && !priv ? arrival : nil,
+                          departureDelayMinutes: priv ? nil : departure)
     }
 
     /// True when `a` and `b` are the same flight: same number, same airports, leaving within 12 hours of
     /// each other. How a landed row finds the archived one that replaces it.
     public static func same(_ a: PastFlight, _ b: PastFlight) -> Bool {
-        key(a.ident) == key(b.ident) && a.originIcao == b.originIcao && a.destinationIcao == b.destinationIcao
+        key(a.ident) == key(b.ident) && (!a.ident.isEmpty || sameTail(a, b)) && a.originIcao == b.originIcao && a.destinationIcao == b.destinationIcao
             && abs(a.date.timeIntervalSince(b.date)) < 12 * 60 * 60
+    }
+
+    /// Private flights have no number to compare: their registration says which plane it was.
+    private static func sameTail(_ a: PastFlight, _ b: PastFlight) -> Bool {
+        key(a.registration ?? "") == key(b.registration ?? "")
     }
 
     private static func key(_ ident: String) -> String {

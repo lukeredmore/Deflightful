@@ -164,7 +164,7 @@ public struct FriendPageView: View {
     }
 
     private func airline(_ f: Flight) -> Airline? {
-        f.operator.flatMap { reference.airline($0) } ?? reference.airline(ident: f.ident)
+        reference.airline(for: f)
     }
 }
 

@@ -73,6 +73,13 @@ public struct ReferenceData: Sendable {
         airline(TravelFacts.airlineCode(ident: ident))
     }
 
+    /// The airline of a flight: its operator, else its flight number. nil for a private flight, whose
+    /// ident is a registration and which has no airline.
+    public func airline(for flight: Flight) -> Airline? {
+        guard !flight.isPrivate else { return nil }
+        return flight.operator.flatMap { airline($0) } ?? airline(ident: flight.ident)
+    }
+
     /// An aircraft type by ICAO designator, any case.
     public func type(_ icao: String) -> AircraftType? {
         typeByCode[icao.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()]
