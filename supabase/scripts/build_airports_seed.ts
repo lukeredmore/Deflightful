@@ -12,7 +12,8 @@
 // by --insert (rows keyed by their real ICAO code, whatever scheduled_service says):
 //   deno run -A supabase/scripts/build_airports_seed.ts --business airports_full.csv runways_full.csv supabase/seed/airports.csv > supabase/seed/airports_business.csv
 //   deno run -A supabase/scripts/build_airports_seed.ts --insert supabase/seed/airports_business.csv > supabase/migrations/20261225000004_business_airports.sql
-// The rule (see businessRows): not already listed, a real four-letter ICAO code, not closed, and either a
+// The rule (see businessRows): not already listed, a real four-letter ICAO code (not XXXX), not closed (type or
+// a name marked closed or under construction), and either a
 // large or medium airport, or a small one with an IATA code and a hard runway of at least 2,000 m.
 import { find } from "npm:geo-tz@8.1.2";
 
@@ -88,6 +89,8 @@ function businessRows(full: string[][], runways: string[][], listed: string[][])
   const seen = new Set<string>();
   for (const r of full.slice(1)) {
     const code = r[ix("icao_code")], type = r[ix("type")], iata = r[ix("iata_code")];
+    // Not a real airport: the placeholder code, or a name that says it is closed.
+    if (code === "XXXX" || /closed|under construction/i.test(r[ix("name")])) continue;
     if (!isIcao(code) || taken.has(code) || taken.has(r[ix("ident")]) || seen.has(code)) continue;
     const big = type === "large_airport" || type === "medium_airport";
     const jetSmall = type === "small_airport" && iata !== "" && (longest.get(r[ix("ident")]) ?? 0) >= MIN_RUNWAY_FT;

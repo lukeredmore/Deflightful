@@ -21,7 +21,7 @@ public struct AirportDirectory: Sendable {
         byCode = map
     }
 
-    /// The bundled list: every airport the backend seeds (Resources/Reference/airports.tsv, 5,690 of them,
+    /// The bundled list: every airport the backend seeds (Resources/Reference/airports.tsv, 5,686 of them,
     /// built by `Scripts/build_airport_directory.py` from the seed migrations). Read once per process.
     public static func bundled() -> AirportDirectory { shared }
 
@@ -40,7 +40,7 @@ public struct AirportDirectory: Sendable {
     /// Former code to current ICAO code, from the optional ninth field ("SPIM" to "SPJC").
     static func formerCodes(_ text: String) -> [String: String] { formerCodes(rows(text)) }
 
-    /// The fields of each line, cut on bytes: every launch reads the 5,690 lines before the home shows, and
+    /// The fields of each line, cut on bytes: every launch reads the 5,686 lines before the home shows, and
     /// cutting on characters, once per question asked of them, took several times longer.
     private static func rows(_ text: String) -> [[Substring.UTF8View]] {
         text.utf8.split { $0 == 0x0A || $0 == 0x0D }.map { $0.split(separator: 0x09, omittingEmptySubsequences: false) }

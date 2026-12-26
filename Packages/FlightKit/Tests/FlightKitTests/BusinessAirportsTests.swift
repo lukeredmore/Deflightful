@@ -44,12 +44,11 @@ import Testing
 
     @Test func airlineAirportsStillRankFirst() {
         #expect(Self.ids("paris").prefix(2) == ["LFPG", "LFPO"])
-        #expect(Self.ids("paris").firstIndex(of: "LFPB").map { $0 > 1 } ?? true)
         #expect(Self.ids("london").first == "EGLL")
-        let london = Self.ids("london")
-        for biz in ["EGKB", "EGLF"] {
-            if let i = london.firstIndex(of: biz) { #expect(i > london.firstIndex(of: "EGLC")!) }
-        }
+        // Typing a business airport's own name brings it up, after any airline airport of the same match.
+        #expect(Self.ids("le bourget").first == "LFPB")
+        let all = Self.ids("paris")
+        #expect(!all.isEmpty && all.prefix(2) == ["LFPG", "LFPO"])
     }
 
     @Test func noCodeIsListedTwice() {
@@ -69,9 +68,9 @@ import Testing
             guard here.contains(where: { sizes.isBusiness($0.id) }), here.contains(where: { !sizes.isBusiness($0.id) }) else { continue }
             checked += 1
             let found = Self.ids(city).filter { id in here.contains { $0.id == id } }
-            if let firstBusiness = found.firstIndex(where: sizes.isBusiness), let lastAirline = found.lastIndex(where: { !sizes.isBusiness($0) }) {
-                #expect(firstBusiness > lastAirline, "\(city): \(found)")
-            }
+            let firstBusiness = found.firstIndex(where: sizes.isBusiness)
+            let lastAirline = found.lastIndex(where: { !sizes.isBusiness($0) })
+            if let firstBusiness, let lastAirline { #expect(firstBusiness > lastAirline, "\(city): \(found)") }
         }
         #expect(checked > 100)
     }
@@ -80,5 +79,28 @@ import Testing
         #expect(AirportSizes.bundled.isBusiness("LFPB"))
         #expect(AirportSizes.bundled.isBusiness("kvny"))
         #expect(!AirportSizes.bundled.isBusiness("LFPG"))
+    }
+
+    /// The private sheet's airport picker.
+    @Test(arguments: [("bourget", "LFPB"), ("farnborough", "EGLF"), ("LBG", "LFPB"), ("van nuys", "KVNY"), ("scottsdale", "KSDL")])
+    @MainActor func thePrivateSheetPickerFindsThem(_ text: String, _ icao: String) {
+        #expect(PastFlightEditorModel.airports(matching: text).map(\.id).contains(icao))
+    }
+
+    /// Airline airports the first seed missed (their ident was not their ICAO code) rank as plain airports.
+    @Test func airlineAirportsOfTheSecondSeedAreNotBusiness() {
+        for icao in ["BGQO", "DNPM", "KAPF", "VNPR", "YSWS", "VANM", "VDTI"] {
+            #expect(Self.dir.airport(icao) != nil, "\(icao)")
+            #expect(!AirportSizes.bundled.isBusiness(icao), "\(icao)")
+        }
+        #expect(AirportSizes.bundled.isBusiness("KVNY"))
+    }
+
+    /// Fictional and closed rows are left out.
+    @Test func closedAndFictionalRowsAreLeftOut() {
+        #expect(Self.dir.airport("XXXX") == nil)
+        #expect(Self.dir.airport("UKON") == nil)
+        #expect(Self.dir.airport("VVLT") == nil)
+        #expect(!Self.dir.all.contains { $0.name.localizedCaseInsensitiveContains("closed") })
     }
 }

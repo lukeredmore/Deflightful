@@ -1480,7 +1480,6 @@ id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,continent,iso_country
 6483,UKLR,medium_airport,Rivne International Airport,50.607101,26.1416,755,EU,UA,UA-19,Rivne,no,UKLR,RWN,UKLR,,http://www.aeroport.rv.ua/,https://en.wikipedia.org/wiki/Rivne_International_Airport,"Міжнародний аеропорт ""Рівне"""
 6485,UKLU,medium_airport,Uzhhorod International Airport,48.6343,22.263399,383,EU,UA,UA-21,Uzhhorod,no,UKLU,UDJ,UKLU,,,https://en.wikipedia.org/wiki/Uzhhorod_International_Airport,"Міжнародний аеропорт ""Ужгород"""
 32534,UKOH,medium_airport,Kherson International Airport,46.6758,32.506401,148,EU,UA,UA-65,Kherson,no,UKOH,KHE,UKOH,,http://airport.kherson.ua/,https://en.wikipedia.org/wiki/Kherson_International_Airport,
-6486,UKON,medium_airport,Mykolaiv International Airport [CLOSED],47.057899,31.9198,184,EU,UA,UA-48,Mykolaiv,no,UKON,NLV,UKON,,https://www.airport.nikolaev.ua/,https://en.wikipedia.org/wiki/Mykolaiv_Airport,"Nikolayev Airport, Nikolaev Airport, Аэропорт Николаев, Nikolayev, UKON, NLV"
 6487,UKOO,large_airport,Odesa International Airport,46.427196,30.672649,172,EU,UA,UA-51,Odesa,no,UKOO,ODS,,,https://www.airport.od.ua/,https://en.wikipedia.org/wiki/Odessa_International_Airport,"ODS, UKOO, УКОО, Odesa Central, Міжнародний аеропорт Одеса, Odessa Airport"
 30535,UKWW,medium_airport,Vinnytsia/Gavyryshivka International Airport,49.242531,28.613778,961,EU,UA,UA-05,Vinnitsa,no,UKWW,VIN,UKWW,,,https://en.wikipedia.org/wiki/Havryshivka_Vinnytsia_International_Airport,"УКВВ, Вінниця, Gavrishevka Airport, Gavrishivka Airport, Аэропорт Гавришевка, Аэропорт Гавришiвка"
 35010,RU-9345,medium_airport,Krechevitsy Air Base,58.625,31.385,100,EU,RU,RU-NGR,Novgorod,no,ULLK,,ULLK,XLLK,,https://en.wikipedia.org/wiki/Krechevitsy_Airport,"УЛЛК, ЬЛЛК, Аэродром Кречевицы"
@@ -1574,7 +1573,6 @@ id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,continent,iso_country
 26673,VTSN,medium_airport,Cha Eian Airport,8.47115,99.955597,44,AS,TH,TH-80,Nakhon Si Thammarat,no,VTSN,,VTSN,,,https://en.wikipedia.org/wiki/Cha_Eian_Airport,NST
 353792,BTZ,medium_airport,Betong International Airport,5.79,101.15,785,AS,TH,TH-95,Betong,no,VTSY,BTZ,VTSY,,,https://en.wikipedia.org/wiki/Betong_Airport,
 26685,VTUQ,medium_airport,Nakhon Ratchasima Airport,14.9495,102.313004,765,AS,TH,TH-30,Chaloem Phra Kiat,no,VTUQ,NAK,VTUQ,,,https://en.wikipedia.org/wiki/Nakhon_Ratchasima_Airport,
-342100,VN-0018,large_airport,Long Thanh International Airport (Under Construction),10.772842,107.040596,249,AS,VN,VN-SE,Ho Chi Minh City (Long Thanh),no,VVLT,LTH,VVLT,,,https://en.wikipedia.org/wiki/Long_Thanh_International_Airport,
 26706,VVPR,small_airport,Phan Rang Airport,11.6335,108.952003,101,AS,VN,VN-SCC,Phan Rang,no,VVPR,PHA,VVPR,,,https://en.wikipedia.org/wiki/Phan_Rang_Air_Base,
 26710,VYAN,small_airport,Ann Airport,19.769199,94.0261,74,AS,MM,MM-16,Aeng,no,VYAN,VBA,VYAN,,,https://en.wikipedia.org/wiki/Ann_Airport,
 32605,VYBP,small_airport,Bokpyinn Airport,11.1494,98.735901,100,AS,MM,MM-05,Bokpyinn,no,VYBP,VBP,VYBP,,,,"VY03, Toungkomei Airport, Taungkamet, Bokpyin, Bokopyin"
@@ -1597,7 +1595,6 @@ id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,continent,iso_country
 26870,WMKE,medium_airport,Kerteh Airport,4.53722,103.427002,18,AS,MY,MY-11,Kerteh,no,WMKE,KTE,WMKE,,,https://en.wikipedia.org/wiki/Kerteh_Airport,
 26884,WSAP,medium_airport,Paya Lebar Air Base,1.36042,103.910004,65,AS,SG,SG-04,Paya Lebar,no,WSAP,QPG,WSAP,,,https://en.wikipedia.org/wiki/Paya_Lebar_Airbase,
 26885,WSAT,medium_airport,Tengah Air Base,1.387561,103.708291,50,AS,SG,SG-03,Western Water Catchment,no,WSAT,TGA,WSAT,,,https://en.wikipedia.org/wiki/Tengah_Air_Base,RAF Tengah
-613725,GL-0021,large_airport,North Pole Santa Airport,90,0,,NA,GL,GL-U-A,North Pole,yes,XXXX,XXX,,,,https://en.wikipedia.org/wiki/Christmas,"Christmas, Santa, Santa Claus"
 26889,YAMB,medium_airport,RAAF Base Amberley,-27.635381,152.711223,91,OC,AU,AU-QLD,,no,YAMB,,YAMB,,,https://en.wikipedia.org/wiki/RAAF_Base_Amberley,
 26891,YARA,medium_airport,Ararat Airport,-37.309978,142.988688,1008,OC,AU,AU-VIC,Ararat,no,YARA,ARY,YARA,,,https://en.wikipedia.org/wiki/Ararat_Airport,
 26892,YARG,small_airport,Argyle Airport,-16.636944,128.451389,522,OC,AU,AU-WA,,no,YARG,GYL,YARG,,,https://en.wikipedia.org/wiki/Argyle_Airport,
@@ -1702,7 +1699,6 @@ id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,continent,iso_country
 32420,ZSSZ,medium_airport,Suzhou Guangfu Airport,31.2631,120.401001,,AS,CN,CN-32,Suzhou,no,ZSSZ,SZV,ZSSZ,,,https://en.wikipedia.org/wiki/Suzhou_Guangfu_Airport,
 525771,CN-0419,small_airport,Zaozhuang Yiyun Airport,34.9074,117.408,629,AS,CN,CN-37,Zaozhuang,yes,ZSZF,ZZH,ZSZF,,,https://en.wikipedia.org/wiki/Zaozhuang_Yiyun_Airport,
 323881,CN-0062,medium_airport,Bazhong Enyang Airport,31.73842,106.644872,1804,AS,CN,CN-51,Bazhong,yes,ZUBZ,BZX,ZUBZ,BZX,,https://en.wikipedia.org/wiki/Bazhong_Enyang_Airport,
-600647,ZUDJ,medium_airport,Tongren Dejiang Airport (Under Construction),28.121,108.1631,3542,AS,CN,CN-52,Tongren,no,ZUDJ,DEJ,ZUDJ,,,https://en.wikipedia.org/wiki/Tongren_Dejiang_Airport,
 350882,CN-0236,medium_airport,Shigatse Tingri Airport,28.604567,86.798,14108,AS,CN,CN-54,Xigazê (Dingri),yes,ZUDR,DDR,ZUDR,,,https://en.wikipedia.org/wiki/Shigatse_Tingri_Airport,Rikaze Dingri
 308739,ZUGH,medium_airport,Guanghan Airport,30.9485,104.3296,1531,AS,CN,CN-51,Deyang (Guanghan),no,ZUGH,GHN,ZUGH,,,https://en.wikipedia.org/wiki/Guanghan_Airport,Civil Aviation Flight University of China
 312371,ZUHY,medium_airport,Hongyuan Airport,32.53154,102.35224,11600,AS,CN,CN-51,Ngawa (Hongyuan),no,ZUHY,AHJ,ZUHY,,,https://en.wikipedia.org/wiki/Hongyuan_Airport,Aba

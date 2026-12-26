@@ -230,7 +230,7 @@ import Testing
         for text in ["p", "pa", "par", "pari", "paris", "zurih", "air fr", "AF 8", "Paris to San F"] {
             _ = Self.suggest(text)
         }
-        // Nine keystrokes over 5,690 airports, with typo passes; a debug build on a laptop.
+        // Nine keystrokes over 5,686 airports, with typo passes; a debug build on a laptop.
         #expect(Date().timeIntervalSince(start) < 1.5)
     }
 
@@ -254,7 +254,7 @@ import Testing
 
     @Test func theBundledDirectoryIsTheWholeSeed() {
         let dir = AirportDirectory.bundled()
-        #expect(dir.all.count == 5690)
+        #expect(dir.all.count == 5686)
         #expect(dir.airport("cdg")?.city == "Paris")
         #expect(dir.airport("LSZH")?.name == "Zürich Airport")
         #expect(dir.airport("ORY")?.timeZone.identifier == "Europe/Paris")

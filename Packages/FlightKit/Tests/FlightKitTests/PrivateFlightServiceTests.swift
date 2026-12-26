@@ -23,6 +23,13 @@ import Testing
 
     // MARK: Request bodies
 
+    @Test func anyListedAirportWorksInTheFake() async throws {
+        let flight = try await service().add(draft(from: "LFPB", to: "LFMN"))
+        #expect(flight.originIcao == "LFPB" && flight.destinationIcao == "LFMN")
+        let other = try await service().add(draft("N628TS", from: "EGGW", to: "KVNY"))
+        #expect(other.originIcao == "EGGW" && other.destinationIcao == "KVNY")
+    }
+
     @Test func addBodyHasTheContractFieldsOnly() throws {
         let d = PrivateFlightDraft(registration: "N628TS", origin: "KTEB", destination: "KVNY", departure: departure,
                                    arrival: departure.addingTimeInterval(3 * 3600), aircraftType: "GLF6")

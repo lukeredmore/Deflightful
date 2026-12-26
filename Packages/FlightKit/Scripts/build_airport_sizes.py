@@ -4,7 +4,7 @@
 The gate walk (GateWalk.swift) falls back on an airport's size when its table does not list the airport.
 OurAirports types each airport large, medium or small; the file keeps the large and small ICAO codes and
 every other airport counts as medium. The file also lists, as "business", the ICAO codes of
-supabase/seed/airports_business.csv (airports without scheduled service); search ranks them after the rest.
+supabase/seed/airports_business.csv that have no scheduled service; search ranks them after the rest.
 
     python3 Packages/FlightKit/Scripts/build_airport_sizes.py
 """
@@ -29,7 +29,9 @@ with SRC.open(newline="") as f:
             small.append(icao)
 
 with BUSINESS.open(newline="") as f:
-    business = [(row["icao_code"] or row["ident"]).strip().upper() for row in csv.DictReader(f)]
+    # Only rows without scheduled service: the file also holds airline airports the first seed skipped.
+    business = [(row["icao_code"] or row["ident"]).strip().upper() for row in csv.DictReader(f)
+                if row["scheduled_service"] != "yes"]
 
 OUT.write_text(json.dumps({"large": sorted(set(large)), "small": sorted(set(small)), "business": sorted(set(business))},
                           separators=(",", ":")) + "\n")

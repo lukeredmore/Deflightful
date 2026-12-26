@@ -161,7 +161,8 @@ public actor FakeFlightService: FlightService, PrivateFlightService {
 
     fileprivate func airport(_ code: String) -> Airport? {
         let c = normalized(code)
-        return airports.first { $0.id == c || $0.iata == c }
+        // The fake seed first, then any airport of the bundled list (a private flight can use any of them).
+        return airports.first { $0.id == c || $0.iata == c } ?? AirportDirectory.bundled().airport(c)
     }
 
     private func matches(_ code: String, icao: String, iata: String?) -> Bool {

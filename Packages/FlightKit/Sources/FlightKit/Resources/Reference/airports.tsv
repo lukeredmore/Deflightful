@@ -4512,7 +4512,6 @@ UKLN	CWC	Chernivtsi International Airport	Chernivtsi	UA	48.2593	25.9808	Europe/K
 UKLR	RWN	Rivne International Airport	Rivne	UA	50.6071	26.1416	Europe/Kyiv
 UKLU	UDJ	Uzhhorod International Airport	Uzhhorod	UA	48.6343	22.2634	Europe/Kyiv
 UKOH	KHE	Kherson International Airport	Kherson	UA	46.6758	32.5064	Europe/Kyiv
-UKON	NLV	Mykolaiv International Airport [CLOSED]	Mykolaiv	UA	47.0579	31.9198	Europe/Kyiv
 UKOO	ODS	Odesa International Airport	Odesa	UA	46.4272	30.6726	Europe/Kyiv
 UKWW	VIN	Vinnytsia/Gavyryshivka International Airport	Vinnitsa	UA	49.2425	28.6138	Europe/Kyiv
 ULAA	ARH	Talagi Airport	Archangelsk	RU	64.6003	40.7167	Europe/Moscow
@@ -4941,7 +4940,6 @@ VVDB	DIN	Dien Bien Phu Airport	Dien Bien Phu	VN	21.3975	103.008	Asia/Jakarta
 VVDH	VDH	Dong Hoi Airport	Dong Hoi	VN	17.515	106.5906	Asia/Jakarta
 VVDL	DLI	Lien Khuong Airport	Da Lat	VN	11.7506	108.367	Asia/Ho_Chi_Minh
 VVDN	DAD	Da Nang International Airport	Da Nang	VN	16.0439	108.199	Asia/Ho_Chi_Minh
-VVLT	LTH	Long Thanh International Airport (Under Construction)	Ho Chi Minh City	VN	10.7728	107.0406	Asia/Ho_Chi_Minh
 VVNB	HAN	Noi Bai International Airport	Hanoi	VN	21.2212	105.807	Asia/Jakarta
 VVPB	HUI	Phu Bai International Airport	Huế	VN	16.4006	107.7041	Asia/Ho_Chi_Minh
 VVPC	UIH	Phu Cat Airport	Quy Nohn	VN	13.955	109.042	Asia/Ho_Chi_Minh
@@ -5153,7 +5151,6 @@ WSAP	QPG	Paya Lebar Air Base	Paya Lebar	SG	1.3604	103.91	Asia/Singapore
 WSAT	TGA	Tengah Air Base	Western Water Catchment	SG	1.3876	103.7083	Asia/Singapore
 WSSL	XSP	Seletar Airport	Seletar	SG	1.4156	103.8667	Asia/Singapore
 WSSS	SIN	Singapore Changi Airport	Singapore	SG	1.3502	103.994	Asia/Singapore
-XXXX	XXX	North Pole Santa Airport	North Pole	GL	90	0	Etc/GMT-12
 YABA	ALH	Albany Airport	Albany	AU	-34.9433	117.8089	Australia/Perth
 YAMB		RAAF Base Amberley	RAAF Base Amberley	AU	-27.6354	152.7112	Australia/Brisbane
 YARA	ARY	Ararat Airport	Ararat	AU	-37.31	142.9887	Australia/Melbourne
@@ -5597,7 +5594,6 @@ ZUBZ	BZX	Bazhong Enyang Airport	Bazhong	CN	31.7384	106.6449	Asia/Shanghai
 ZUCK	CKG	Chongqing Jiangbei International Airport	Chongqing	CN	29.7123	106.6519	Asia/Shanghai
 ZUDA	DZH	Dazhou Jinya Airport	Dazhou	CN	31.0488	107.4356	Asia/Shanghai
 ZUDC	DCY	Daocheng Yading Airport	Garzê	CN	29.3163	100.0603	Asia/Shanghai
-ZUDJ	DEJ	Tongren Dejiang Airport (Under Construction)	Tongren	CN	28.121	108.1631	Asia/Shanghai
 ZUDR	DDR	Shigatse Tingri Airport	Xigazê	CN	28.6046	86.798	Asia/Shanghai
 ZUDX	DAX	Dachuan Airport	Dazhou	CN	31.1302	107.4295	Asia/Shanghai
 ZUGH	GHN	Guanghan Airport	Deyang	CN	30.9485	104.3296	Asia/Shanghai
