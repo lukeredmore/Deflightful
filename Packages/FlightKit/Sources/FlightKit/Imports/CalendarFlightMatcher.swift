@@ -71,7 +71,7 @@ public enum CalendarFlightMatcher {
     nonisolated(unsafe) static let flightWord =
         /(?i)(?:^|[^a-z])(flight|flights|vol|flug|vuelo|volo|voo|boarding|embarquement|départ|depart|departure)(?:[^a-z]|$)|✈|🛫|🛬/
     nonisolated(unsafe) static let routeArrow =
-        /([A-Z]{3})\s*(?:→|->|=>|–|\u{2014}|-|>|›|»|✈︎?|\/|\s(?i:to|à|a|nach|para)\s)\s*([A-Z]{3})(?:[^A-Za-z0-9]|$)/
+        /(?:^|[^A-Za-z0-9])([A-Z]{3})\s*(?:→|->|=>|–|\u{2014}|-|>|›|»|✈︎|✈|\/|\s(?i:to|à|a|nach|para)\s)\s*([A-Z]{3})(?:[^A-Za-z0-9]|$)/
 
     static func match(_ e: CalendarEventSnapshot, isAirport: (String) -> Bool, airport: (String) -> Airport?,
                       deviceZone: TimeZone) -> Match? {
