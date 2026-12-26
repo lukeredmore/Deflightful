@@ -105,8 +105,8 @@ public struct DelayReport: Equatable, Sendable {
     public var lateDepartures: Share
     /// Late departures per origin airport, worst share first.
     public var airports: [Row]
-    /// Late arrivals per year, or per month of the chosen year.
-    public var periods: [Period]
+    /// Late arrivals per year.
+    public var years: [YearShare]
     public var recovery: Recovery?
     /// The flight that landed furthest ahead of schedule; its `minutes` are minutes early.
     public var earliest: Late?
@@ -219,7 +219,7 @@ public struct DelayReport: Equatable, Sendable {
             .sorted { $0.minutes != $1.minutes ? $0.minutes > $1.minutes : $0.key < $1.key },
             airlines: rows(airlineCounts), lateDepartures: departures,
             airports: rows(airportCounts) { countries[$0] },
-            periods: periods(kept, year: year), recovery: recovery(kept), earliest: earliest(kept),
+            years: years(kept), recovery: recovery(kept), earliest: earliest(kept),
             longestRun: longestRun(kept))
     }
 

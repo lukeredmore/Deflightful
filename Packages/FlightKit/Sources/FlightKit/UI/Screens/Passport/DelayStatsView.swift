@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Delay Report, opened from the delays card. A red hero (the share of flights that arrived late, the
 /// hours lost on a split-flap board, the longest wait on a dot-matrix strip, the airlines that lost the
-/// most time), then the sections on a dark ground: my performance, late arrivals by year or month, the
+/// most time), then the sections on a dark ground: my performance, late arrivals by year, the
 /// delays made up in the air, the records, airlines, airports and every late arrival. Each section shares itself as an image; the top bar's share hands over the hero. The figures
 /// are `DelayReport`'s (definitions there); the year chips filter all of them.
 struct DelayStatsView: View {
@@ -144,7 +144,7 @@ struct DelayReportSections: View {
     @State private var moreAirlines = false
     @State private var moreAirports = false
     @State private var moreDelays = false
-    @State private var morePeriods = false
+    @State private var moreYears = false
     @Environment(\.reference) private var reference
 
     static let shown = 5
@@ -152,11 +152,9 @@ struct DelayReportSections: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ReportSection(title: "My Performance") { performance }
-            // One period has nothing to compare with.
-            if report.periods.count > 1 {
-                ReportSection(title: year == nil ? "Late Arrivals by Year" : "Late Arrivals by Month") {
-                    periods(expanded: morePeriods)
-                }
+            // One year has nothing to compare with.
+            if report.years.count > 1 {
+                ReportSection(title: "Late Arrivals by Year") { years(expanded: moreYears) }
             }
             if let recovery = report.recovery {
                 ReportSection(title: "Made Up in the Air") { madeUp(recovery) }
@@ -205,17 +203,14 @@ struct DelayReportSections: View {
         }
     }
 
-    // MARK: Periods, catching up, records
+    // MARK: Years, catching up, records
 
-    private func periods(expanded: Bool) -> some View {
-        // A year's months all show; years fold like the other lists.
-        let folds = year == nil && report.periods.count > Self.shown
-        return VStack(alignment: .leading, spacing: 16) {
-            ForEach(folds && !expanded ? Array(report.periods.prefix(Self.shown)) : report.periods) { p in
-                let name = year == nil ? String(p.number) : DelayFacts.month(p.number)
-                ShareBarRow(title: name, share: p.share, accessibility: name) { EmptyView() }
+    private func years(expanded: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(expanded ? report.years : Array(report.years.prefix(Self.shown))) { y in
+                ShareBarRow(title: String(y.year), share: y.share, accessibility: String(y.year)) { EmptyView() }
             }
-            if folds { ShowMoreButton(expanded: $morePeriods, noun: "years", limit: Self.shown) }
+            if report.years.count > Self.shown { ShowMoreButton(expanded: $moreYears, noun: "years", limit: Self.shown) }
         }
     }
 
@@ -428,14 +423,6 @@ enum DelayFacts {
     static func name(_ f: PastFlight, reference: ReferenceData) -> String {
         if f.ident.isEmpty, let key = f.airline, !key.isEmpty { return reference.airline(key)?.name ?? key }
         return UIText.localized(Format.ident(f))
-    }
-
-    /// "March", "mars": a month by its number, in the app's language.
-    static func month(_ number: Int) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = FlightActivityDisplay.uiLocale
-        let name = calendar.standaloneMonthSymbols[number - 1]
-        return name.prefix(1).localizedUppercase + name.dropFirst()
     }
 
     /// "21 of 47 flights": those with an arrival time (`basis` says what late means and what is left out).

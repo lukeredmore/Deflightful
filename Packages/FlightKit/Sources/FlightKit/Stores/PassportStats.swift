@@ -108,20 +108,16 @@ extension PastFlight {
 
     /// Local departure year in the origin's zone, matching the core's bucketing. The calendar of each zone
     /// is made once: every figure asks this of every flight.
-    var localYear: Int { localCalendar.component(.year, from: date) }
-
-    /// Local departure month in the origin's zone, 1 to 12.
-    var localMonth: Int { localCalendar.component(.month, from: date) }
-
-    private var localCalendar: Calendar {
+    var localYear: Int {
         let zone = originTz ?? "UTC"
-        return yearCalendars.withLock { held in
+        let calendar = yearCalendars.withLock { held in
             if let calendar = held[zone] { return calendar }
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(identifier: zone) ?? .gmt
             held[zone] = calendar
             return calendar
         }
+        return calendar.component(.year, from: date)
     }
 }
 

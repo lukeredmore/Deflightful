@@ -1,11 +1,11 @@
 import Foundation
 
 extension DelayReport {
-    /// The late arrivals of one year, or of one month (1 to 12) of the chosen year.
-    public struct Period: Equatable, Sendable, Identifiable {
-        public var number: Int
+    /// The late arrivals of one year.
+    public struct YearShare: Equatable, Sendable, Identifiable {
+        public var year: Int
         public var share: Share
-        public var id: Int { number }
+        public var id: Int { year }
     }
 
     /// Flights that left late and still landed on time or early.
@@ -21,17 +21,18 @@ extension DelayReport {
     /// Fewer late departures than this say nothing about catching up.
     static let recoveryFloor = 3
 
-    /// Per year, newest first; per month in order when `year` is chosen. A period without a known arrival
-    /// time has no row.
-    static func periods(_ kept: [PastFlight], year: Int?) -> [Period] {
+    /// Newest first. A year without a known arrival time has no row. Not cut by month: with a flight or two a
+    /// month, every share would read 0 or 100%.
+    static func years(_ kept: [PastFlight]) -> [YearShare] {
         var counts: [Int: Share] = [:]
         for f in kept {
             guard let m = arrivalDelay(f) else { continue }
-            counts[year == nil ? f.localYear : f.localMonth, default: Share(late: 0, of: 0)].of += 1
-            if m > 0 { counts[year == nil ? f.localYear : f.localMonth]?.late += 1 }
+            var share = counts[f.localYear] ?? Share(late: 0, of: 0)
+            share.of += 1
+            if m > 0 { share.late += 1 }
+            counts[f.localYear] = share
         }
-        let rows = counts.map { Period(number: $0.key, share: $0.value) }
-        return year == nil ? rows.sorted { $0.number > $1.number } : rows.sorted { $0.number < $1.number }
+        return counts.map { YearShare(year: $0.key, share: $0.value) }.sorted { $0.year > $1.year }
     }
 
     /// nil under `recoveryFloor` late departures, and when none of them caught up.

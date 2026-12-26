@@ -13,28 +13,19 @@ private struct ListHistory: HistoryService {
 @Suite @MainActor struct PassportPageStatsTests {
     private typealias T = DelayReportTests
 
-    // MARK: Late arrivals by period
+    // MARK: Late arrivals by year
 
     @Test func yearsNewestFirst() {
         let r = DelayReport.compute([T.flight("UA1", arr: 5), T.flight("UA2", arr: -5), T.flight("UA3", arr: 9, day: 365),
                                      T.flight("UA4", arr: nil, day: 800)], year: nil)
         // 2026 has no arrival time: no row, not 0%.
-        #expect(r.periods.map(\.number) == [2025, 2024])
-        #expect(r.periods.map(\.share) == [.init(late: 1, of: 1), .init(late: 1, of: 2)])
+        #expect(r.years.map(\.year) == [2025, 2024])
+        #expect(r.years.map(\.share) == [.init(late: 1, of: 1), .init(late: 1, of: 2)])
     }
 
-    @Test func monthsOfAChosenYearInOrder() {
-        let r = DelayReport.compute([T.flight("UA1", arr: 5, day: 40), T.flight("UA2", arr: 0), T.flight("UA3", arr: 9, day: 365)],
-                                    year: 2024)
-        #expect(r.periods.map(\.number) == [6, 7])
-    }
-
-    @Test func monthIsLocalToTheOrigin() {
-        // 1 July 03:00 UTC is still 30 June in San Francisco.
-        let r = DelayReport.compute([T.flight("UA1", arr: 5, day: 0), {
-            var f = T.flight("UA2", arr: 5); f.date = T.day(30, 3); return f
-        }()], year: 2024)
-        #expect(r.periods.map(\.number) == [6])
+    @Test func aChosenYearHasNothingToCompare() {
+        let flights = [T.flight("UA1", arr: 5), T.flight("UA3", arr: 9, day: 365)]
+        #expect(DelayReport.compute(flights, year: 2024).years.count == 1)
     }
 
     // MARK: Made up in the air
