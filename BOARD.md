@@ -35,7 +35,7 @@
 - FL-42 P2 Couche météo des précipitations sur le globe (à la place de la 3D) `since:2026-12-22`
   Reste : Poussée et installée sur l'iPhone 18 Pro Max de Quentin (version 202612222107). Reste : fluidité du globe avec la pluie sur ce téléphone, vue iPad et Duo, message en cas d'échec réseau. Pas de bouton sur Mac ni sur le web. Source : Environment Canada (prévision mondiale, sans clé, usage commercial permis). RainViewer écarté (usage personnel seulement). Mention Environment Canada vérifiée le 2026-12-23, lien vers la licence ajouté. Tour de contrôle dans sa propre bulle (ce98accc).
 - FL-50 P2 Jets privés : suivi par immatriculation, spec à partir de mon propre vol `since:2026-12-25`
-  Reste : Tâches 1 à 8 finies et relues, commit 473a369c (corrections de l'heure, arrivée estimée suit le décollage saisi, changer l'aéroport d'arrivée ne décale plus l'heure, compagnies retirées sauf retard moyen de l'aéroport). Tâche 7b finie et relue, commit ab60bd19 : 1 711 aéroports d'affaires ; le compte est à vérifier (1 715 annoncé avant correction). « North Pole Santa » pas vérifié. Carte du trajet : la carte montrait des îles après « J'ai décollé », mais l'agent a dit que son doigt avait déplacé la carte ; pas un défaut prouvé, à revérifier sur un essai propre. Décision Quentin : libellé du bouton après atterrissage (« J'ai atterri » corrige l'heure). Tâche 9 (widgets, Live Activity, Watch) commencée, pas finie ; tâches 10 à 14 et point de contrôle A pas commencés (plan docs/superpowers/plans/2026-12-25-private-jet-own-flight.md). Fichiers Watch, Widgets et FlightKit déjà modifiés au départ : vérifier leur origine avant de committer. Rien poussé ni déployé. À confirmer par Quentin : aéroports d'affaires ajoutés et tutoiement des nouveaux textes (choix de l'agent). Accord écrit adsb.lol avant sortie publique.
+  Reste : Point de contrôle A atteint (tâches 1 à 9 et 7b, commit 11341cc7, rien poussé ni déployé) : ajout, page, heures saisies, Passport, widgets. Reste : accord de Quentin pour la partie B (suivi en direct, tâches 10 à 14), essai sur iPhone réel, déploiement serveur, accord écrit adsb.lol.
 
 ## Blocked
 - FL-7 P1 Clé APNs et mise en prod des notifications
@@ -83,7 +83,7 @@
 - FL-47 P3 Nom de ville des aéroports partout (Milan au lieu de Ferno), comme dans la recherche
 
 ## Done
-- FL-49 P2 Cartes du Passport plus fournies (passeport, retards, avion) `since:2025-12-25` `done:2026-12-25`
+- FL-49 P2 Cartes du Passport plus fournies (passeport, retards, avion) `since:2026-12-25` `done:2026-12-25`
 - FL-33 P0 Correctifs P0 S1, S2, B2 (suppression Passeport, Annuler après arrière-plan, objectif de statut) `since:2026-12-11` `done:2026-12-23`
 - FL-45 P2 Tests Swift qui expirent sous charge du simulateur `since:2026-12-22` `done:2026-12-23`
 - FL-48 P1 Avion dessiné supprimé partout, photos à la place `since:2026-12-23` `done:2026-12-23`
