@@ -146,11 +146,11 @@ import FlightImportKit
     /// Titles as airlines, booking sites, mail apps and people write them.
     @Test(arguments: [
         ("AF 84 SFO → CDG", "", "AF84", "SFO", "CDG", CalendarFlightMatcher.Strength.strong),
-        ("Flight to Paris (AF 84)", "San Francisco SFO", "AF84", "SFO", nil, .likely),
+        ("Flight to Paris (AF 84)", "San Francisco SFO", "AF84", "SFO", "CDG", .strong),
         ("✈ UA990 SFO-CDG", "", "UA990", "SFO", "CDG", .strong),
         ("Flight: BA 286 San Francisco (SFO) to London (LHR)", "", "BA286", "SFO", "LHR", .strong),
         ("Vol AF0084 CDG-SFO", "", "AF84", "CDG", "SFO", .strong),
-        ("Flug LH 454 nach SFO", "Frankfurt (FRA)", "LH454", "FRA", nil, .likely),
+        ("Flug LH 454 nach SFO", "Frankfurt (FRA)", "LH454", "FRA", "SFO", .strong),
         ("Delta 405", "JFK Terminal 4", "", "JFK", nil, .likely),
         ("DL405 JFK to LAX", "", "DL405", "JFK", "LAX", .strong),
         ("Flight SFO → JFK", "", "", "SFO", "JFK", .likely),
@@ -159,6 +159,9 @@ import FlightImportKit
         ("Departure AA 100", "", "AA100", nil, nil, .likely),
         ("AF 84 SFO ✈ CDG", "", "AF84", "SFO", "CDG", .strong),
         ("AF 84 SFO ✈︎ CDG", "", "AF84", "SFO", "CDG", .strong),
+        ("Flight to Chicago (AA 3405)", "Wilkes-Barre/Scranton AVP", "AA3405", "AVP", "ORD", .strong),
+        ("Flight to Seattle (AA 2392)", "Chicago ORD", "AA2392", "ORD", "SEA", .strong),
+        ("Flight to Wilkes-Barre/Scranton (AA 6554)", "PHL", "AA6554", "PHL", "AVP", .strong),
     ] as [(String, String, String, String?, String?, CalendarFlightMatcher.Strength)])
     func titlesThatAreFlights(title: String, location: String, ident: String, origin: String?, destination: String?,
                               strength: CalendarFlightMatcher.Strength) throws {
@@ -191,6 +194,14 @@ import FlightImportKit
         let m = try #require(CalendarFlightMatcher.matches([e], isAirport: Self.isAirport, airport: Self.directory.lookup).first)
         #expect(m.flight.origin == "SFO")
         #expect(m.flight.destination == "CDG")
+    }
+
+    @Test func destinationCodeInNotesResolvesAcrossFields() throws {
+        let e = Self.event("AA 3405", location: "AVP", notes: "Arrival: ORD", start: "2026-05-01T17:00:00Z")
+        let m = try #require(CalendarFlightMatcher.matches([e], isAirport: Self.isAirport, airport: Self.directory.lookup).first)
+        #expect(m.flight.origin == "AVP")
+        #expect(m.flight.destination == "ORD")
+        #expect(m.strength == .strong)
     }
 
     @Test func notesCarryTheNumberWhenTheTitleSaysFlight() throws {
@@ -291,6 +302,23 @@ import FlightImportKit
         let offline = StubFlights(lookupError: .offline)
         #expect(await ImportFollower.follow(other, flights: offline, reference: Self.reference, airport: Self.directory.lookup,
                                             now: Self.now, zone: Self.utc) == .failed(.offline))
+        // Multi-airport city guess (ORD vs MDW) still follows the unique matching flight on that day.
+        let mdwFlight = Flight(providerId: "SWA100-1", ident: "WN100", originIcao: "KAVP", originIata: "AVP",
+                               destinationIcao: "KMDW", destinationIata: "MDW", scheduledOut: Self.iso("2026-11-01T15:00:00Z"))
+        let mdwSvc = StubFlights(found: [mdwFlight])
+        let guessed = UpcomingFlight(ident: "WN100", day: LocalDay(year: 2026, month: 11, day: 1), origin: "AVP", destination: "ORD")
+        #expect(await ImportFollower.follow(guessed, flights: mdwSvc, reference: Self.reference, airport: Self.directory.lookup,
+                                            now: Self.now, zone: Self.utc) == .followed(mdwFlight))
+    }
+
+    @Test func waitingListBackfillsMissingAirports() {
+        let defaults = UserDefaults(suiteName: "import-backfill-\(UUID().uuidString)")!
+        let q = FollowLaterQueue(owner: nil, defaults: defaults)
+        q.add([UpcomingFlight(ident: "AA3405", day: LocalDay(year: 2027, month: 1, day: 5), origin: "KAVP", destination: nil)])
+        q.backfill([ImportedFlight(airline: "AA", number: "3405", origin: "AVP", destination: "ORD",
+                                   day: LocalDay(year: 2027, month: 1, day: 5))],
+                   airport: Self.directory.lookup, reference: Self.reference)
+        #expect(q.items.first?.destination == "KORD")
     }
 
     @Test func waitingListPersistsPerAccount() {
@@ -350,7 +378,7 @@ import FlightImportKit
         let cal = FakeCalendarStore(access: .notDetermined, grant: .full)
         cal.external = [
             Self.event("AF 84 CDG → SFO", start: "2026-03-14T09:15:00Z"),
-            Self.event("Flight to Paris (UA 990)", location: "SFO", start: "2026-04-14T09:15:00Z"),
+            Self.event("Departure UA 990", location: "SFO", start: "2026-04-14T09:15:00Z"),
             Self.event("Lunch", start: "2026-04-15T09:15:00Z"),
             Self.event("BA 286 SFO → LHR", start: "2026-11-20T03:40:00Z"),
         ]

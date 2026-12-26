@@ -98,6 +98,10 @@ public enum CalendarFlightMatcher {
         }
         let placeCode = route == nil ? singleCode(e.location, isAirport: isAirport) : nil
 
+        let origin = route?.from ?? placeCode
+        let inferredDest = route == nil ? inferredDestination(title: e.title, notes: notes, origin: origin, isAirport: isAirport) : nil
+        let destination = route?.to ?? inferredDest
+
         if let number {
             // A number in the notes alone is too weak without the word or a route ("Room B2 12").
             let sign = hasWord || route != nil || placeCode != nil
@@ -106,17 +110,17 @@ public enum CalendarFlightMatcher {
             guard hasWord, route != nil else { return nil }
         }
 
-        let originZone = (route?.from ?? placeCode).flatMap(airport)?.timeZone
+        let originZone = origin.flatMap(airport)?.timeZone
         let zone = e.isAllDay ? deviceZone : (originZone ?? e.timeZone ?? deviceZone)
-        var flight = ImportedFlight(airline: number?.airline, number: number?.number, origin: route?.from ?? placeCode,
-                                    destination: route?.to, day: LocalDay(e.start, in: zone))
+        var flight = ImportedFlight(airline: number?.airline, number: number?.number, origin: origin,
+                                    destination: destination, day: LocalDay(e.start, in: zone))
         if !e.isAllDay {
             var cal = Calendar(identifier: .gregorian)
             cal.timeZone = zone
             let c = cal.dateComponents([.hour, .minute], from: e.start)
             flight.departureTime = LocalTime(hour: c.hour ?? 0, minute: c.minute ?? 0)
             flight.departure = e.start
-            let arrivalZone = route.flatMap { airport($0.to)?.timeZone } ?? zone
+            let arrivalZone = destination.flatMap(airport)?.timeZone ?? zone
             flight.arrivalDay = LocalDay(e.end, in: arrivalZone)
             var arrivalCal = Calendar(identifier: .gregorian)
             arrivalCal.timeZone = arrivalZone
@@ -129,9 +133,12 @@ public enum CalendarFlightMatcher {
         evidence.append("\u{201C}\(clip(e.title))\u{201D} in \(e.calendarTitle)")
         if let number { evidence.append("Flight number \(number.airline) \(number.number) in the \(number.field)") }
         if let route { evidence.append("Route \(route.from) \u{2192} \(route.to) in the \(route.field)") }
-        else if let placeCode { evidence.append("Airport \(placeCode) as the place") }
+        else {
+            if let placeCode { evidence.append("Airport \(placeCode) as the place") }
+            if let inferredDest { evidence.append("Destination \(inferredDest) from title/notes") }
+        }
         flight.evidence = evidence
-        let strength: Strength = number != nil && route != nil ? .strong : .likely
+        let strength: Strength = number != nil && origin != nil && destination != nil ? .strong : .likely
         return Match(event: e, flight: flight, strength: strength)
     }
 
@@ -160,5 +167,58 @@ public enum CalendarFlightMatcher {
     static func singleCode(_ text: String, isAirport: (String) -> Bool) -> String? {
         let codes = text.matches(of: /(?:^|[^A-Za-z0-9])([A-Z]{3})(?![A-Za-z0-9])/).map { String($0.1) }.filter(isAirport)
         return Set(codes).count == 1 ? codes[0] : nil
+    }
+
+    nonisolated(unsafe) static let destinationCodeCue =
+        /(?i:(?:^|[^a-z])(?:to|vers|nach|para|à|a|arriving|arrival|dest|destination)\s*[:\-]?\s*\(?([A-Z]{3})\)?(?![A-Za-z0-9]))/
+    nonisolated(unsafe) static let destinationPhraseCue =
+        /(?i:(?:^|[^a-z])(?:to|vers|nach|para|à)\s+)/
+
+    static let cityToIata: [String: String] = buildCityToIata()
+
+    private static func buildCityToIata() -> [String: String] {
+        var map: [String: String] = [:]
+        let book = PlaceBook.bundled()
+        for place in book.places where place.kind == .city || place.kind == .near {
+            guard let code = place.codes.first?.uppercased(), !code.isEmpty else { continue }
+            for raw in [place.name] + place.aliases {
+                let folded = SearchText.fold(raw)
+                if !folded.isEmpty, map[folded] == nil { map[folded] = code }
+            }
+        }
+        var busyRank: [String: Int] = [:]
+        for (idx, code) in book.busy.enumerated() { busyRank[code.uppercased()] = idx }
+        var byCity: [String: [String]] = [:]
+        for airport in AirportDirectory.bundled().all {
+            guard let iata = airport.iata?.uppercased(), !iata.isEmpty else { continue }
+            let folded = SearchText.fold(airport.city)
+            guard !folded.isEmpty, map[folded] == nil else { continue }
+            byCity[folded, default: []].append(iata)
+        }
+        for (city, codes) in byCity {
+            map[city] = codes.min { (busyRank[$0] ?? Int.max) < (busyRank[$1] ?? Int.max) }
+        }
+        return map
+    }
+
+    static func inferredDestination(title: String, notes: String, origin: String?, isAirport: (String) -> Bool) -> String? {
+        for text in [title, notes] {
+            for m in text.matches(of: destinationCodeCue) {
+                let code = String(m.1)
+                if code != origin, isAirport(code) { return code }
+            }
+        }
+        if let code = singleCode(title, isAirport: isAirport), code != origin { return code }
+        guard let cue = title.firstMatch(of: destinationPhraseCue) else { return nil }
+        var tail = String(title[cue.range.upperBound...])
+        if let flight = FlightNumberText.all(in: tail).first {
+            tail = String(tail[..<flight.range.lowerBound])
+        }
+        if let sep = tail.firstIndex(where: { "([·|,–—".contains($0) }) {
+            tail = String(tail[..<sep])
+        }
+        let folded = SearchText.fold(tail)
+        guard !folded.isEmpty, let code = cityToIata[folded], code != origin, isAirport(code) else { return nil }
+        return code
     }
 }

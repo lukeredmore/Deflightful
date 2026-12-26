@@ -343,6 +343,7 @@ public final class ImportStore {
                 phase = .failed(.calendar, "No flights found in your calendar between these dates.")
                 return
             }
+            queue.backfill(matches.map(\.flight), airport: airport, reference: reference)
             let items = matches.map { (label: $0.event.title, flight: $0.flight) }
             let review = Review(source: .calendar, title: Self.range(calendarStart, calendarEnd),
                                 candidates: FlightImportPlan.plan(items, context: context), skipped: [])
