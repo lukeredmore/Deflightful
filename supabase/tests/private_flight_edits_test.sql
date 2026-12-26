@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(52);
 
 -- A edits and flies, B is someone else, C has used up the month. now() is the same for the whole test.
 insert into auth.users (id, instance_id, aud, role, email) values
@@ -165,6 +165,24 @@ select pg_temp.act('landed', now() - interval '5 minutes') as said \gset
 select ok((select actual_on = now() - interval '5 minutes' and destination_icao = 'LFMN'
            from flights where id = 'd2000000-0000-0000-0000-000000000001'), 'a landing can be corrected');
 select is(pg_temp.act('took_off'), 'too_late', 'no take-off once landed');
+
+-- Without a typed arrival the estimate follows the take-off: the planned length, 10 hours here, from when it left
+select pg_temp.reset();
+update flights set scheduled_in = null, estimated_in = now() + interval '9 hours'
+where id = 'd2000000-0000-0000-0000-000000000001';
+create function pg_temp.eta() returns interval language sql as
+  $$select estimated_in - now() from flights where id = 'd2000000-0000-0000-0000-000000000001'$$;
+select pg_temp.act('took_off', now() - interval '20 minutes') as said \gset
+select is(pg_temp.eta(), interval '10 hours' - interval '20 minutes', 'the estimated arrival is the take-off plus the planned length');
+select pg_temp.act('took_off', now() - interval '50 minutes') as said \gset
+select is(pg_temp.eta(), interval '10 hours' - interval '50 minutes', 'a corrected take-off moves it');
+select pg_temp.act('took_off', now() - interval '20 minutes') as said \gset
+select is(pg_temp.eta(), interval '10 hours' - interval '20 minutes', 'and correcting it again does not drift');
+select is((select scheduled_in from flights where id = 'd2000000-0000-0000-0000-000000000001'), null, 'no arrival is made up as typed');
+select pg_temp.reset();
+select pg_temp.act('took_off', now() - interval '20 minutes') as said \gset
+select ok((select scheduled_in = now() + interval '9 hours' and estimated_in is null
+           from flights where id = 'd2000000-0000-0000-0000-000000000001'), 'a typed arrival stays as typed');
 
 select pg_temp.reset();
 select is(pg_temp.act('canceled', null), 'ok', 'canceled');

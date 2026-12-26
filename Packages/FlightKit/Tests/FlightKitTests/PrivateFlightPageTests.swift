@@ -115,7 +115,7 @@ import Testing
         // More than 12 hours before departure the server refuses a time: only "Flight canceled" is left.
         #expect(Page.actions(Self.flight(), now: Self.at(1, 59)) == [.canceled])
         #expect(Page.actions(Self.flight(), now: Self.at(2, 1)) == [.tookOff, .landed, .canceled])
-        #expect(Page.actions(Self.flight(.enRoute, off: Self.at(14, 5)), now: Self.at(14, 30)) == [.landed])
+        #expect(Page.actions(Self.flight(.enRoute, off: Self.at(14, 5)), now: Self.at(14, 30)) == [.landed, .tookOff])
         #expect(Page.actions(Self.flight(.landed, off: Self.at(14, 5), on: Self.at(15, 0)), now: Self.at(16, 30)) == [.landed])
         #expect(Page.actions(Self.flight(.canceled), now: Self.at(14, 30)).isEmpty)
         #expect(Page.actions(Self.flight(.arrived), now: Self.at(14, 30)).isEmpty)
@@ -124,6 +124,80 @@ import Testing
         var airline = Self.flight(); airline.ownerId = nil
         #expect(Page.actions(airline, now: Self.at(14, 30)).isEmpty)
     }
+
+    /// Said once, the same button corrects: it never says "I landed" on a flight that has landed.
+    @Test func whatWasSaidCanBeCorrected() {
+        typealias Page = PrivateFlightPage
+        let now = Self.at(16, 30), off = Self.at(14, 5), on = Self.at(16, 0)
+        let before = Self.flight(), air = Self.flight(.enRoute, off: off), down = Self.flight(.landed, off: off, on: on)
+        #expect(Page.title(.tookOff, before) == "I took off" && Page.title(.landed, before) == "I landed")
+        #expect(Page.title(.tookOff, air) == "Correct take-off" && Page.title(.landed, air) == "I landed")
+        #expect(Page.title(.landed, down) == "Correct landing")
+        // Seen in the air with no take-off time: there is nothing to correct yet.
+        #expect(Page.title(.tookOff, Self.flight(.enRoute)) == "I took off")
+        #expect(Page.start(.tookOff, before, now: now) == now && Page.start(.landed, air, now: now) == now)
+        #expect(Page.start(.tookOff, air, now: now) == off && Page.start(.landed, down, now: now) == on)
+    }
+
+    // MARK: The typed time
+
+    static let losAngeles = TimeZone(identifier: "America/Los_Angeles")!
+    static let denver = TimeZone(identifier: "America/Denver")!
+
+    /// 16:10 is what the clock on the wall said: another airport changes the instant, not the clock.
+    @Test func thePickedClockStaysWhenTheAirportChanges() {
+        let now = Self.at(18, 0, Self.losAngeles)
+        var time = PrivateFlightClock(start: now)
+        let range = Self.at(9, 0, Self.losAngeles)...now
+        time.pick(PrivateFlightClock.clock(Self.at(16, 10, Self.losAngeles), in: Self.losAngeles))
+        #expect(time.instant(in: Self.losAngeles, range) == Self.at(16, 10, Self.losAngeles))
+        #expect(time.instant(in: Self.denver, range) == Self.at(16, 10, Self.denver))
+        #expect(time.shown(in: Self.denver, range) == time.shown(in: Self.losAngeles, range))
+    }
+
+    @Test func anUntouchedTimeStaysTheSameInstant() {
+        // Seconds included: "now" is not rounded.
+        let now = Self.at(18, 0, Self.losAngeles).addingTimeInterval(42)
+        let time = PrivateFlightClock(start: now)
+        let range = Self.at(9, 0, Self.losAngeles)...now
+        #expect(time.instant(in: Self.losAngeles, range) == now && time.instant(in: Self.denver, range) == now)
+        #expect(time.shown(in: Self.denver, range) == Self.at(19, 0, .gmt))
+    }
+
+    /// What is saved is what is shown: a clock not reached yet at the new airport shows its latest possible time.
+    @Test func aTimeOutOfReachIsShownAsSaved() {
+        let now = Self.at(18, 0, Self.denver)
+        var time = PrivateFlightClock(start: now)
+        let range = Self.at(9, 0, Self.denver)...now
+        time.pick(Self.at(17, 30, .gmt))
+        // 17:30 in Los Angeles is half an hour from now.
+        #expect(time.instant(in: Self.losAngeles, range) == now)
+        #expect(time.shown(in: Self.losAngeles, range) == Self.at(17, 0, .gmt))
+        #expect(time.instant(in: Self.denver, range) == Self.at(17, 30, Self.denver))
+    }
+
+    @Test func aFlightNoLongerFollowedSaysSo() {
+        #expect(PrivateFlightPage.refusal(.notFound) == "This flight is no longer in My Flights.")
+        #expect(PrivateFlightPage.refusal(.offline) == "Not saved. You're offline.")
+        #expect(PrivateFlightPage.refusal(.privateFlightTooLate) == "This flight can no longer be changed")
+    }
+
+    // MARK: The map
+
+    /// Nobody knows where the plane is: the globe keeps the route framed as before departure, and draws no plane.
+    @Test func theMapKeepsTheRouteWithNoPosition() throws {
+        let lookup = PastFlightDirectory.shared.airport
+        func f(_ status: FlightStatus, off: Date? = nil, on: Date? = nil) -> Flight {
+            Flight(id: Self.mapID, providerId: "private:1", ident: "N1AA", originIcao: "KSFO", destinationIcao: "KLAX",
+                   scheduledOut: Self.at(14, 0), actualOff: off, actualOn: on, status: status, ownerId: Self.mapID)
+        }
+        let before = try #require(GlobeContent.route(for: f(.scheduled), lookup: lookup))
+        for later in [f(.enRoute, off: Self.at(14, 5)), f(.landed, off: Self.at(14, 5), on: Self.at(15, 0))] {
+            #expect(GlobeContent.route(for: later, lookup: lookup) == before)
+            #expect(GlobeContent.plane(for: later, lookup: lookup, online: true, now: Self.at(14, 6)) == nil)
+        }
+    }
+    static let mapID = UUID()
 
     @Test func editUntilTakeOff() {
         #expect(PrivateFlightPage.canEdit(Self.flight()))
@@ -155,6 +229,12 @@ import Testing
         f.scheduledIn = nil; f.estimatedIn = Self.at(15, 10)
         #expect(PrivateFlightPage.timeWord(f, arriving: true, track: nil) == "Estimated")
         #expect(PrivateFlightPage.timeWord(Self.flight(), arriving: true, track: nil) == "Scheduled")
+        // Neither exact nor around while nobody knows who said it: the track is not read yet, or never was.
+        let unread = Self.flight(.landed, off: Self.at(14, 5), on: Self.at(16, 0))
+        for track in [nil, PrivateTrack(state: .tracked)] {
+            #expect(PrivateFlightPage.timeWord(unread, arriving: false, track: track) == "Took off")
+            #expect(PrivateFlightPage.timeWord(unread, arriving: true, track: track) == "Landed")
+        }
         // A receiver's time keeps its "around" under the big figure too.
         let flown = Self.flight(.landed, off: Self.at(14, 5), on: Self.at(16, 0))
         let track = PrivateTrack(state: .done, offSource: .seen, onSource: .entered)
@@ -198,6 +278,9 @@ import Testing
         #expect(rows.map(\.otherLabel) == ["Around", "Actual", "Around"])
         #expect(rows.allSatisfy { $0.offset == nil && $0.level == nil })
         #expect(rows[2].other == "2h 05m")
+        // No track: neither the times nor the length between them is called exact.
+        let unread = Timetable.rows(Self.flight(.landed, off: Self.at(14, 5), on: Self.at(16, 10)), track: nil)
+        #expect(unread.map(\.otherLabel) == ["Took off", "Landed", "Around"])
     }
 
     @Test func updatesNameNoGate() {
@@ -219,6 +302,29 @@ import Testing
         #expect(row.hasPrefix("N12345,"))
         #expect(MyFlightsView.stopFollowingLabel(f) == "Stop Following N12345")
         #expect(!DetailFacts.caption(f).contains("N1 "))
+    }
+
+    /// The row has no track, so it does not know who said a runway time: it never reads as exact.
+    @Test func theRowSaysAround() {
+        let f = Self.flight(.landed, off: Self.at(14, 5), on: Self.at(16, 10))
+        #expect(PrivateFlightPage.isAround(f, arriving: false) && PrivateFlightPage.isAround(f, arriving: true))
+        #expect(!PrivateFlightPage.isAround(Self.flight(), arriving: false))
+        #expect(!PrivateFlightPage.isAround(Self.flight(.enRoute, off: Self.at(14, 5)), arriving: true))
+        var airline = f; airline.ownerId = nil
+        #expect(!PrivateFlightPage.isAround(airline, arriving: true))
+        #expect(FlightRowEnd.clock(Self.at(14, 5), Self.paris, .h24, around: true) == "around 14:05")
+        #expect(FlightRowEnd.clock(Self.at(14, 5), Self.paris, .h24) == "14:05")
+        let spoken = MyFlightRow.spoken(f, origin: nil, destination: nil, countdown: ("", "LANDED"),
+                                        status: FlightStatusSummary.make(for: f, now: .now))
+        #expect(spoken.contains("LBG around") || spoken.contains("LFPB around"))
+        #expect(spoken.contains("EGLF around"))
+    }
+
+    /// The account's text messages are about airline flights: nothing is asked for a private one.
+    @Test func noTextMessages() {
+        #expect(!FlightScreen.loadsTexts(Self.flight()) && !FlightScreen.loadsTexts(nil))
+        var airline = Self.flight(); airline.ownerId = nil
+        #expect(FlightScreen.loadsTexts(airline))
     }
 
     // MARK: A private flight of the Passport
@@ -276,10 +382,103 @@ import Testing
         PrivateFlightDraft(registration: "N628TS", origin: from, destination: to, departure: .now.addingTimeInterval(seconds))
     }
 
-    static func store(_ id: Flight.ID, _ flights: FakeFlightService, asked: Asked = Asked()) -> FlightDetailStore {
-        FlightDetailStore(id: id, flights: flights, airports: FakeAirportService(), insights: Insights(asked: asked),
+    struct Airports: AirportService {
+        let asked: Asked, real = FakeAirportService()
+        func airport(_ code: String) async throws(APIError) -> Airport { try await real.airport(code) }
+        func board(_ code: String, _ kind: BoardKind) async throws(APIError) -> AirportBoard { try await real.board(code, kind) }
+        func stats(_ code: String) async throws(APIError) -> (fetchedAt: Date, stale: Bool, departures: DelayStats, arrivals: DelayStats) {
+            asked.add("stats"); return try await real.stats(code)
+        }
+        func weather(_ code: String) async throws(APIError) -> (fetchedAt: Date, stale: Bool, weather: Weather) {
+            try await real.weather(code)
+        }
+    }
+    /// The private flights of `real`, with a track that cannot be read once `track` is set, and `refusal` as the
+    /// answer to every action.
+    final class Flaky: PrivateFlightService {
+        let real: FakeFlightService
+        let trackDown = Mutex(false), refusal = Mutex<APIError?>(nil)
+        init(_ real: FakeFlightService) { self.real = real }
+        func add(_ d: PrivateFlightDraft) async throws(APIError) -> Flight { try await real.add(d) }
+        func edit(_ id: Flight.ID, _ d: PrivateFlightDraft) async throws(APIError) -> Flight { try await real.edit(id, d) }
+        func perform(_ a: PrivateFlightAction, on id: Flight.ID) async throws(APIError) -> Flight {
+            if let e = refusal.withLock({ $0 }) { throw e }
+            return try await real.perform(a, on: id)
+        }
+        func track(_ id: Flight.ID) async throws(APIError) -> PrivateTrack? {
+            if trackDown.withLock({ $0 }) { throw .offline }
+            return try await real.track(id)
+        }
+    }
+
+    static func store(_ id: Flight.ID, _ flights: FakeFlightService, asked: Asked = Asked(),
+                      privateFlights: (any PrivateFlightService)? = nil) -> FlightDetailStore {
+        FlightDetailStore(id: id, flights: flights, airports: Airports(asked: asked), insights: Insights(asked: asked),
                           security: Security(asked: asked), gates: Gates(asked: asked), faa: FAA(asked: asked),
-                          privateFlights: flights)
+                          privateFlights: privateFlights ?? flights)
+    }
+
+    /// What was just typed is known to be typed, even when the track cannot be read again.
+    @Test func anActionKnowsItsOwnSource() async throws {
+        let flights = FakeFlightService(following: false)
+        let service = Flaky(flights)
+        let f = try await flights.add(Self.draft())
+        let s = Self.store(f.id, flights, privateFlights: service)
+        await s.load()
+        service.trackDown.withLock { $0 = true }
+        #expect(await s.perform(.tookOff(.now)) == nil)
+        #expect(s.track?.offSource == .entered)
+        #expect(await s.perform(.landed(.now, airport: nil)) == nil)
+        #expect(s.track?.onSource == .entered && s.track?.offSource == .entered)
+        // Nothing was read before the first action either.
+        let blank = Self.store(f.id, flights, privateFlights: service)
+        await blank.load()
+        #expect(blank.track == nil)
+        #expect(await blank.perform(.landed(.now, airport: nil)) == nil)
+        #expect(blank.track?.onSource == .entered && blank.track?.offSource == nil)
+    }
+
+    /// What was known of the other aircraft says nothing about this one.
+    @Test func anotherAircraftForgetsTheTrack() async throws {
+        let flights = FakeFlightService(following: false)
+        let service = Flaky(flights)
+        let f = try await flights.add(Self.draft())
+        let s = Self.store(f.id, flights, privateFlights: service)
+        await s.load()
+        service.trackDown.withLock { $0 = true }
+        var other = Self.draft(); other.registration = "N1AB"
+        await s.adopt(try await flights.edit(f.id, other))
+        #expect(s.track == nil)
+    }
+
+    /// Too late: the flight moved on without this page, which shows where it is now.
+    @Test func tooLateReloadsThePage() async throws {
+        let flights = FakeFlightService(following: false)
+        let service = Flaky(flights)
+        let f = try await flights.add(Self.draft())
+        let s = Self.store(f.id, flights, privateFlights: service)
+        await s.load()
+        _ = try await flights.perform(.canceled, on: f.id)
+        service.refusal.withLock { $0 = .privateFlightTooLate }
+        #expect(await s.perform(.tookOff(.now)) == .privateFlightTooLate)
+        #expect(s.flight?.status == .canceled)
+    }
+
+    /// Without a typed arrival the trip keeps its planned length from the take-off, however often it is corrected.
+    @Test func theEstimatedArrivalFollowsTheTakeOff() async throws {
+        let flights = FakeFlightService(following: false)
+        let f = try await flights.add(Self.draft())
+        let planned = try #require(f.estimatedIn).timeIntervalSince(try #require(f.scheduledOut))
+        for ago in [600.0, 1200, 300] {
+            let off = Date.now.addingTimeInterval(-ago)
+            let left = try await flights.perform(.tookOff(off), on: f.id)
+            #expect(abs(try #require(left.estimatedIn).timeIntervalSince(off) - planned) < 1)
+        }
+        // A typed arrival is the traveller's: it stays.
+        var typed = Self.draft(in: 1800); typed.registration = "N2CD"; typed.arrival = typed.departure.addingTimeInterval(7200)
+        let g = try await flights.add(typed)
+        let left = try await flights.perform(.tookOff(.now), on: g.id)
+        #expect(left.scheduledIn == typed.arrival && left.estimatedIn == nil)
     }
 
     @Test func aPrivateFlightAsksForNoAirlineData() async throws {
@@ -290,6 +489,8 @@ import Testing
         await s.loadExtras()
         #expect(s.track?.state == .waiting)
         #expect(asked.all.isEmpty)
+        // The airport's average delay is made of airline flights.
+        #expect(s.originStats == nil && s.destinationStats == nil)
         #expect(s.originWeather != nil)
         #expect(s.delayPrediction(now: .now) == nil && s.gatePrediction == nil)
     }

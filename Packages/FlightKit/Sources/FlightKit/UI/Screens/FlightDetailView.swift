@@ -16,6 +16,8 @@ public struct FlightDetailView: View {
     var fixedNow: Date?
     var scrolls: Bool
     @State private var editing: DetailField?
+    /// What the traveller says of a private flight, or its edit.
+    @State private var privateSheet: PrivateFlightPage.Sheet?
     @State private var pasteHint: String?
     @State private var pasteFailures = 0
     @Environment(\.reference) private var reference
@@ -105,6 +107,7 @@ public struct FlightDetailView: View {
         .onGeometryChange(for: Bool.self) { Self.showsBar(height: $0.size.height) } action: { shown in
             withAnimation(.snappy) { barShown = shown }
         }
+        .privateFlightPageSheet($privateSheet, store: store)
         // The Mac shows the editors as popovers on their tile (`detailEditor`); iOS as sheets.
         .sheet(item: Self.barInHeader ? .constant(nil) : $editing) { field in
             Group {
@@ -285,7 +288,7 @@ public struct FlightDetailView: View {
                         }
                     }
                 if !store.isArchived, !PrivateFlightPage.actions(flight, now: now).isEmpty {
-                    PrivateFlightSection(store: store, flight: flight, now: now)
+                    PrivateFlightSection(store: store, flight: flight, now: now, sheet: $privateSheet)
                 }
                 if !store.isArchived, !store.events.isEmpty {
                     Button {

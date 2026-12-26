@@ -2,6 +2,9 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Correct take-off": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Corriger le décollage"}}}},
+    "Correct landing": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Corriger l'atterrissage"}}}},
+    "around %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"vers %@"}}}},
     "Live tracking is unavailable": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Suivi en direct indisponible"}}}},
     "Tracking starts 1 hour before departure": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Suivi dès 1 heure avant le départ"}}}},
     "Not seen yet": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Pas encore vu"}}}},

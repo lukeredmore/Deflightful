@@ -91,7 +91,8 @@ enum Timetable {
         var rows = [row(.depart, "Take Off", planned: f.scheduledOut, other: off, arriving: false, originTz),
                     row(.arrive, "Land", planned: f.scheduledIn, other: on ?? f.estimatedIn, arriving: true, destinationTz)]
         if let air = minutes(off, on) {
-            let around = rows.contains { $0.otherLabel == "Around" }
+            // As exact as its two ends: "Actual" only when the traveller gave both.
+            let around = rows.contains { $0.otherLabel != "Actual" }
             rows.append(TimetableRow(section: .totals, title: "Air Time",
                                      scheduled: minutes(f.scheduledOut, f.scheduledIn).map(DetailFacts.span(minutes:)) ?? unknown,
                                      other: DetailFacts.span(minutes: air), otherLabel: around ? "Around" : "Actual"))

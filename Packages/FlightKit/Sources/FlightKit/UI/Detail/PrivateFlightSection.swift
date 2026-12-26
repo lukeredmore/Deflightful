@@ -25,14 +25,32 @@ enum PrivateFlightPage {
     enum Action: String, Identifiable, Sendable {
         case tookOff, landed, canceled
         var id: String { rawValue }
+    }
 
-        var title: String {
-            switch self {
-            case .tookOff: "I took off"
-            case .landed: "I landed"
-            case .canceled: "Flight canceled"
-            }
+    /// The sheet over the page. The page holds it, not the section: the section sits in a lazy stack, which drops
+    /// it, and any sheet it presents, when the keyboard of an airport list lays the page out again.
+    enum Sheet: Identifiable, Hashable, Sendable {
+        case say(Action), edit
+        var id: Self { self }
+    }
+
+    /// The button's words, and its sheet's title: what was already said is corrected.
+    static func title(_ action: Action, _ f: Flight) -> String {
+        switch action {
+        case .tookOff: f.actualOff == nil ? "I took off" : "Correct take-off"
+        case .landed: f.actualOn == nil ? "I landed" : "Correct landing"
+        case .canceled: "Flight canceled"
         }
+    }
+
+    /// The time a sheet opens on: what is known already, else now.
+    static func start(_ action: Action, _ f: Flight, now: Date) -> Date {
+        (action == .landed ? f.actualOn : f.actualOff) ?? now
+    }
+
+    /// Why a change did not go through.
+    static func refusal(_ error: APIError) -> String {
+        error == .notFound ? "This flight is no longer in My Flights." : error.saveMessage
     }
 
     /// The server takes no time earlier than this before the planned departure (`act_on_private_flight`).
@@ -43,12 +61,12 @@ enum PrivateFlightPage {
         f.isPrivate && f.actualOff == nil && [.scheduled, .departed, .unknown].contains(f.status)
     }
 
-    /// What is left to say, the most likely first. After take-off only the landing, which can be said again to
-    /// correct it; nothing once the flight is canceled or in the Passport.
+    /// What is left to say, the most likely first. In the air, the landing or another take-off time; once landed,
+    /// another landing; nothing once the flight is canceled or in the Passport.
     static func actions(_ f: Flight, now: Date) -> [Action] {
         guard f.isPrivate else { return [] }
         let all: [Action] = canEdit(f) ? [.tookOff, .landed, .canceled]
-            : f.status == .enRoute || f.status == .landed ? [.landed] : []
+            : f.status == .enRoute ? [.landed, .tookOff] : f.status == .landed ? [.landed] : []
         return all.filter { $0 == .canceled || times($0, f, now: now) != nil }
     }
 
@@ -71,11 +89,22 @@ enum PrivateFlightPage {
         f.isPrivate && f.actualIn == nil && f.actualOn == nil && f.estimatedIn != nil
     }
 
-    /// The word under a time: "Around" from a receiver, "Actual" once it happened, "Estimated" for an arrival
-    /// worked out, else "Scheduled".
+    /// A runway time where the track is not at hand, as on a row: it may come from a receiver, so it is not exact.
+    static func isAround(_ f: Flight, arriving: Bool) -> Bool {
+        f.isPrivate && (arriving ? f.actualIn == nil && f.actualOn != nil : f.actualOut == nil && f.actualOff != nil)
+    }
+
+    /// The word under a time: "Around" from a receiver, "Actual" from the traveller, only what happened while the
+    /// source is unknown, "Estimated" for an arrival worked out, else "Scheduled".
     static func timeWord(_ f: Flight, arriving: Bool, track: PrivateTrack?) -> String {
         let happened = arriving ? f.actualIn ?? f.actualOn : f.actualOut ?? f.actualOff
-        if happened != nil { return (arriving ? track?.onSource : track?.offSource) == .seen ? "Around" : "Actual" }
+        if happened != nil {
+            switch arriving ? track?.onSource : track?.offSource {
+            case .seen: return "Around"
+            case .entered: return "Actual"
+            case nil: return arriving ? "Landed" : "Took off"
+            }
+        }
         return arriving && isArrivalEstimated(f) ? "Estimated" : "Scheduled"
     }
 
@@ -113,6 +142,30 @@ enum PrivateFlightPage {
     }
 }
 
+/// The time picked in the time sheet: the clock on the airport's wall, held as if it were GMT, as in
+/// `PrivateFlightSheetModel`. 16:10 stays 16:10 when the airport changes; a time not touched stays the same instant.
+struct PrivateFlightClock {
+    let start: Date
+    private(set) var picked: Date?
+
+    init(start: Date) { self.start = start }
+
+    /// `date` as the clock in `zone` shows it, held in GMT.
+    static func clock(_ date: Date, in zone: TimeZone) -> Date { PrivateFlightSheetModel.clock(date, in: zone) }
+
+    mutating func pick(_ clock: Date) { picked = clock }
+
+    /// The instant meant at `zone`, inside the times the server takes. The picker keeps whole minutes: a take-off at
+    /// 14:05:30 and a landing at 14:05 are still in order.
+    func instant(in zone: TimeZone, _ range: ClosedRange<Date>) -> Date {
+        let meant = picked.map { PrivateFlightSheetModel.move($0, from: .gmt, to: zone) } ?? start
+        return min(max(meant, range.lowerBound), range.upperBound)
+    }
+
+    /// The clock to show: that of the instant a save sends.
+    func shown(in zone: TimeZone, _ range: ClosedRange<Date>) -> Date { Self.clock(instant(in: zone, range), in: zone) }
+}
+
 // MARK: - Section
 
 /// Under a private flight's hero: what the traveller can say when tracking sees nothing, and Edit until take-off.
@@ -120,9 +173,8 @@ struct PrivateFlightSection: View {
     var store: FlightDetailStore
     var flight: Flight
     var now: Date
-    @State private var saying: PrivateFlightPage.Action?
+    @Binding var sheet: PrivateFlightPage.Sheet?
     @State private var confirmingCancel = false
-    @State private var editing = false
     @State private var isSending = false
     @State private var failure: String?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -130,32 +182,27 @@ struct PrivateFlightSection: View {
     var body: some View {
         let actions = PrivateFlightPage.actions(flight, now: now)
         let canEdit = PrivateFlightPage.canEdit(flight)
+        let others = actions.filter { $0 != main(actions) && $0 != .canceled }
         VStack(spacing: Theme.Space.xs) {
             ForEach(actions.filter { $0 == main(actions) }) { button($0, .filled) }
-            row { ForEach(actions.filter { $0 != main(actions) && $0 != .canceled }) { button($0, .tinted) }
-                if canEdit {
-                    Button { editing = true } label: { label("Edit") }
-                        .loadingButton(isLoading: false)
+            if canEdit || !others.isEmpty {
+                row {
+                    ForEach(others) { button($0, .tinted) }
+                    if canEdit {
+                        Button { sheet = .edit } label: { label("Edit") }
+                            .loadingButton(isLoading: false)
+                    }
                 }
             }
             if actions.contains(.canceled) {
-                Button { confirmingCancel = true } label: { label(PrivateFlightPage.Action.canceled.title) }
+                Button { confirmingCancel = true } label: { label(PrivateFlightPage.title(.canceled, flight)) }
                     .loadingButton(isLoading: isSending)
                     .accessibilityIdentifier("private.canceled")
             }
         }
-        .sheet(item: $saying) { action in
-            PrivateFlightTimeSheet(store: store, flight: flight, action: action, now: now)
-        }
-        .sheet(isPresented: $editing) {
-            PrivateFlightSheet(service: store.privateFlights, flight: flight) { saved in
-                editing = false
-                Task { await store.adopt(saved) }
-            }
-        }
         .confirmDestructive(isPresented: $confirmingCancel, title: "Mark this flight as canceled?",
                             message: "This can't be undone.",
-                            actionTitle: PrivateFlightPage.Action.canceled.title) { cancel() }
+                            actionTitle: PrivateFlightPage.title(.canceled, flight)) { cancel() }
         .failureAlert($failure) { cancel() }
     }
 
@@ -166,12 +213,18 @@ struct PrivateFlightSection: View {
     }
 
     private func button(_ action: PrivateFlightPage.Action, _ variant: LoadingButtonStyle.Variant) -> some View {
-        Button { saying = action } label: { label(action.title) }
+        Button { sheet = .say(action) } label: { label(PrivateFlightPage.title(action, flight)) }
             .loadingButton(isLoading: false, variant: variant)
             .accessibilityIdentifier("private.\(action.rawValue)")
     }
 
-    private func label(_ text: String) -> some View { Text(ui: text).frame(maxWidth: .infinity) }
+    /// On two lines rather than cut when the words are large ("Corriger l'atterrissage").
+    private func label(_ text: String) -> some View {
+        let large = typeSize.isAccessibilitySize
+        return Text(ui: text).lineLimit(large ? 2 : 1).multilineTextAlignment(.center)
+            .padding(.vertical, large ? Theme.Space.xs : 0)
+            .frame(maxWidth: .infinity)
+    }
 
     /// Side by side, or one under the other when the words are large.
     private func row<C: View>(@ViewBuilder _ content: () -> C) -> some View {
@@ -186,18 +239,40 @@ struct PrivateFlightSection: View {
         Task {
             let error = await store.perform(.canceled)
             isSending = false
-            failure = error?.saveMessage
+            failure = error.map(PrivateFlightPage.refusal)
         }
     }
 }
 
-/// "I took off" or "I landed": the time, now unless changed, on the airport's own clock; for a landing, the airport.
+extension View {
+    /// The sheets `PrivateFlightSection` opens, for the root of the page.
+    func privateFlightPageSheet(_ sheet: Binding<PrivateFlightPage.Sheet?>, store: FlightDetailStore) -> some View {
+        // Closed on a refusal, the flight may have moved on meanwhile.
+        self.sheet(item: sheet, onDismiss: { Task { await store.refreshPosition() } }) { open in
+            if let flight = store.flight {
+                switch open {
+                case .say(let action): PrivateFlightTimeSheet(store: store, flight: flight, action: action, now: .now)
+                case .edit:
+                    PrivateFlightSheet(service: store.privateFlights, flight: flight) { saved in
+                        sheet.wrappedValue = nil
+                        Task { await store.adopt(saved) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// "I took off" or "I landed", or the correction of either: the time, now or what was said unless changed, on the
+/// airport's own clock; for a landing, the airport.
 struct PrivateFlightTimeSheet: View {
     var store: FlightDetailStore
     var flight: Flight
     var action: PrivateFlightPage.Action
     var now: Date
-    @State private var time: Date
+    /// As it was when the sheet opened: the flight changes under it when the save goes through.
+    @State private var title: String
+    @State private var time: PrivateFlightClock
     @State private var airport: String
     @State private var picking = false
     @State private var isSaving = false
@@ -205,11 +280,12 @@ struct PrivateFlightTimeSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.calendar) private var calendar
     @Environment(\.requestSignIn) private var requestSignIn
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(store: FlightDetailStore, flight: Flight, action: PrivateFlightPage.Action, now: Date) {
         self.store = store; self.flight = flight; self.action = action; self.now = now
-        // Said again, a landing starts from what was said.
-        _time = State(initialValue: (action == .landed ? flight.actualOn : nil) ?? now)
+        _title = State(initialValue: PrivateFlightPage.title(action, flight))
+        _time = State(initialValue: PrivateFlightClock(start: PrivateFlightPage.start(action, flight, now: now)))
         _airport = State(initialValue: flight.destinationIcao)
     }
 
@@ -230,12 +306,13 @@ struct PrivateFlightTimeSheet: View {
     @ViewBuilder private var page: some View {
         #if os(macOS)
         VStack(alignment: .leading, spacing: Theme.Space.md) {
-            Text(ui: action.title).scaledFont(15, weight: .semibold).accessibilityAddTraits(.isHeader)
+            Text(ui: title).scaledFont(15, weight: .semibold).accessibilityAddTraits(.isHeader)
             form
             HStack {
                 Spacer()
                 CancelButton().keyboardShortcut(.cancelAction)
                 Button("Save", action: save).loadingButton(isLoading: isSaving, variant: .filled)
+                    .disabled(place == nil)
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -249,37 +326,35 @@ struct PrivateFlightTimeSheet: View {
                     form
                     Button(action: save) { Text("Save").frame(maxWidth: .infinity) }
                         .loadingButton(isLoading: isSaving, variant: .filled)
+                        .disabled(place == nil)
                 }
                 .scaledPadding(.horizontal, 16).scaledPadding(.vertical, 8)
             }
             .background(Theme.background)
-            .navigationTitle(Text(ui: action.title))
+            .navigationTitle(Text(ui: title))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton() } }
         }
-        .presentationDetents([.medium, .large])
+        // Large words need the whole height: at half of it, Save would be cut.
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationBackground(Theme.background)
         .presentationCornerRadius(Theme.sheetRadius)
         #endif
     }
 
+    private var range: ClosedRange<Date> { PrivateFlightPage.times(action, flight, now: now) ?? now...now }
+
     private var form: some View {
-        let zone = place?.timeZone ?? .gmt
-        var local = calendar
-        local.timeZone = zone
         let label = landing ? "Arrival, local time" : "Departure, local time"
         return VStack(alignment: .leading, spacing: Theme.Space.md) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(ui: label).scaledFont(13, weight: .semibold).foregroundStyle(Theme.secondary).accessibilityHidden(true)
-                DatePicker(selection: $time, in: PrivateFlightPage.times(action, flight, now: now) ?? now...now,
-                           displayedComponents: [.date, .hourAndMinute]) { Text(ui: label) }
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .environment(\.timeZone, zone)
-                    .environment(\.calendar, local)
-                    .accessibilityLabel(Text(ui: label))
+            // No airport, no clock to read the time on: nothing is picked nor saved until there is one.
+            if let zone = place?.timeZone {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(ui: label).scaledFont(13, weight: .semibold).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                    picker(label, zone)
+                }
             }
             if landing {
                 PickerPill(text: [place?.iata ?? airport, place?.city].compactMap { $0 }.joined(separator: "  "),
@@ -289,18 +364,31 @@ struct PrivateFlightTimeSheet: View {
             }
             if let error {
                 // Save, under it, tries again.
-                ErrorBanner(error: error, hasContent: false, message: error.saveMessage,
+                ErrorBanner(error: error, hasContent: false, message: PrivateFlightPage.refusal(error),
                             signIn: requestSignIn.map { open in { open() } })
             }
         }
         .disabled(isSaving)
     }
 
+    /// The clock is held in GMT, so the picker shows GMT.
+    private func picker(_ label: String, _ zone: TimeZone) -> some View {
+        var gmt = calendar
+        gmt.timeZone = .gmt
+        let from = PrivateFlightClock.clock(range.lowerBound, in: zone), to = PrivateFlightClock.clock(range.upperBound, in: zone)
+        // An hour that comes twice, when summer time ends, can put the later clock first.
+        return DatePicker(selection: Binding(get: { time.shown(in: zone, range) }, set: { time.pick($0) }),
+                          in: min(from, to)...max(from, to), displayedComponents: [.date, .hourAndMinute]) { Text(ui: label) }
+            .labelsHidden()
+            .datePickerStyle(.compact)
+            .environment(\.timeZone, .gmt)
+            .environment(\.calendar, gmt)
+            .accessibilityLabel(Text(ui: label))
+    }
+
     private func save() {
-        guard !isSaving else { return }
-        // The picker keeps whole minutes: a take-off at 14:05:30 and a landing at 14:05 are still in order.
-        let range = PrivateFlightPage.times(action, flight, now: .now)
-        let at = range.map { min(max(time, $0.lowerBound), $0.upperBound) } ?? time
+        guard !isSaving, let zone = place?.timeZone else { return }
+        let at = time.instant(in: zone, range)
         error = nil
         isSaving = true
         Task {
@@ -309,7 +397,7 @@ struct PrivateFlightTimeSheet: View {
             isSaving = false
             if let failure {
                 error = failure
-                AccessibilityNotification.Announcement(UIText.localized(failure.saveMessage)).post()
+                AccessibilityNotification.Announcement(UIText.localized(PrivateFlightPage.refusal(failure))).post()
             } else {
                 dismiss()
             }

@@ -412,6 +412,10 @@ extension FakeFlightService {
         case .tookOff(let at):
             guard before.contains(flight.status) || flight.status == .enRoute else { throw .privateFlightTooLate }
             let at = try said(at, for: flight)
+            // An arrival nobody typed keeps the trip's planned length.
+            if flight.scheduledIn == nil, let planned = flight.actualOff ?? flight.scheduledOut {
+                flight.estimatedIn?.addTimeInterval(at.timeIntervalSince(planned))
+            }
             flight.actualOff = at; flight.status = .enRoute
             track.offSource = .entered
         case .landed(let at, let airport):

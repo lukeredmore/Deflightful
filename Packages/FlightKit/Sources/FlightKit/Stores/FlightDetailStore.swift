@@ -288,14 +288,14 @@ public final class FlightDetailStore {
         // gates say nothing about it (the sheet showed this morning's drizzle on a flight of last spring),
         // and several of those calls are paid. It keeps what comes from the history alone.
         let live = !isArchived
-        // A private flight has no airline: no forecast, inbound plane, gates, security wait or FAA notice is about
-        // it, and its registration goes to none of these services.
+        // A private flight has no airline: no forecast, inbound plane, gates, security wait, FAA notice or average
+        // delay is about it, and its registration goes to none of these services.
         let airline = live && !f.isPrivate
         let insights: (any InsightsService)? = airline && Self.showsInsights(f.status) ? self.insights : nil
         let originCode = f.originIcao
         let destinationCode = destination?.id ?? f.destinationIcao
-        async let oStats = live ? try? airports.stats(originCode) : nil
-        async let dStats = live ? try? airports.stats(destinationCode) : nil
+        async let oStats = airline ? try? airports.stats(originCode) : nil
+        async let dStats = airline ? try? airports.stats(destinationCode) : nil
         async let oWeather = live ? try? airports.weather(originCode) : nil
         async let dWeather = live ? try? airports.weather(destinationCode) : nil
         async let past = Self.pastFlights(history)
@@ -387,12 +387,21 @@ public final class FlightDetailStore {
         track = read
     }
 
-    /// Says what the traveller says of their private flight, and shows the answer. Returns why it was refused.
+    /// Says what the traveller says of their private flight, and shows the answer. Returns why it was refused. Too
+    /// late, the flight moved on without this page: it is loaded again.
     func perform(_ action: PrivateFlightAction) async -> APIError? {
         do throws(APIError) {
-            await adopt(try await privateFlights.perform(action, on: id))
+            let new = try await privateFlights.perform(action, on: id)
+            // Whose time it is, is known without asking: the page never shows it as a receiver's, even offline.
+            switch action {
+            case .tookOff: track = track ?? PrivateTrack(state: .waiting); track?.offSource = .entered
+            case .landed: track = track ?? PrivateTrack(state: .done); track?.onSource = .entered
+            case .canceled: break
+            }
+            await adopt(new)
             return nil
         } catch {
+            if error == .privateFlightTooLate { await load() }
             return error
         }
     }
@@ -402,6 +411,8 @@ public final class FlightDetailStore {
         guard new.id == id else { return }
         let old = flight
         flight = new
+        // Another aircraft: what was known of the first one is about neither.
+        if old?.registration != new.registration { track = nil }
         await readTrack()
         guard old?.originIcao != new.originIcao || old?.destinationIcao != new.destinationIcao else { return }
         await load()

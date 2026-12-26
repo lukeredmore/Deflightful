@@ -103,10 +103,10 @@ final class PrivateFlightSheetModel {
     // MARK: Clocks
 
     /// `date` as the clock in `zone` shows it, held in GMT.
-    private static func clock(_ date: Date, in zone: TimeZone) -> Date { move(date, from: zone, to: .gmt) }
+    nonisolated static func clock(_ date: Date, in zone: TimeZone) -> Date { move(date, from: zone, to: .gmt) }
 
     /// The instant whose clock in `to` shows what `date` shows in `from`, to the minute.
-    private static func move(_ date: Date, from: TimeZone, to: TimeZone) -> Date {
+    nonisolated static func move(_ date: Date, from: TimeZone, to: TimeZone) -> Date {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = from
         let parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)

@@ -104,7 +104,12 @@ begin
   end if;
 
   if p_action = 'took_off' then
-    update public.flights set actual_off = p_at, status = 'en_route', updated_at = now()
+    -- An arrival nobody typed follows the take-off by as much as it moved from the plan, or from the take-off said
+    -- before: the trip keeps its planned length, however often the time is corrected.
+    update public.flights set
+      estimated_in = case when scheduled_in is null then estimated_in + (p_at - coalesce(actual_off, scheduled_out))
+        else estimated_in end,
+      actual_off = p_at, status = 'en_route', updated_at = now()
     where id = p_flight returning * into f;
     update public.private_flight_tracks set off_source = 'entered' where flight_id = p_flight;
   elsif p_action = 'landed' then

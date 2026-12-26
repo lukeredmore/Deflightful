@@ -32,7 +32,7 @@ public struct FlightScreen: View {
             .environment(\.flightSharing, sharing)
             .environment(\.flightTexts, texts)
             .environment(\.flightBrief, brief)
-            .task { await texts.load() }
+            .task(id: Self.loadsTexts(store.flight)) { if Self.loadsTexts(store.flight) { await texts.load() } }
             .task {
                 await store.load()
                 // The live position of a followed flight in the air; it also reaches the globe through
@@ -40,6 +40,9 @@ public struct FlightScreen: View {
                 await store.followPosition()
             }
     }
+
+    /// False until the flight is known, and for a private one, which sends no text message.
+    static func loadsTexts(_ f: Flight?) -> Bool { f.map { !$0.isPrivate } ?? false }
 }
 
 /// A Passport flight in the flight sheet: no network call for the flight itself, read only, with the
