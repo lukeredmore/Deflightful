@@ -86,6 +86,20 @@ public final class FollowLaterQueue {
     }
 }
 
+/// User-configurable lookahead for auto-following imported upcoming flights.
+public enum FollowAheadSettings {
+    public static let key = "imports.followAheadDays"
+    public static let defaultDays = 2
+    public static let options = [2, 14, 30, 90, 180, 365]
+
+    public static func days(in defaults: UserDefaults = .standard) -> Int {
+        let v = defaults.integer(forKey: key)
+        return v >= defaultDays ? v : defaultDays
+    }
+
+    public static func label(_ days: Int) -> String { "\(days) Days" }
+}
+
 /// Follows an imported upcoming flight: looks it up by number on its day, picks the one with its
 /// airports and day, follows it and notes its seat and booking code. Too far ahead, it waits.
 public enum ImportFollower {
@@ -101,8 +115,8 @@ public enum ImportFollower {
         case failed(APIError)
     }
 
-    /// How far ahead a lookup reaches (`flight-lookup`'s window).
-    public static let reach = 2
+    /// How far ahead a lookup reaches (configurable in Settings > Follow Ahead; defaults to 2 days).
+    public static var reach: Int { FollowAheadSettings.days() }
 
     /// Days from today (the device's) to the flight's day.
     static func daysAhead(_ u: UpcomingFlight, now: Date, zone: TimeZone) -> Int {
@@ -138,7 +152,8 @@ public enum ImportFollower {
 
     /// Follows `u` when within reach, with alerts on, and fills its noted details.
     public static func follow(_ u: UpcomingFlight, flights: any FlightService, reference: ReferenceData,
-                              airport: (String) -> Airport?, now: Date = .now, zone: TimeZone = .current) async -> Outcome {
+                              airport: (String) -> Airport?, now: Date = .now, zone: TimeZone = .current,
+                              reach: Int = ImportFollower.reach) async -> Outcome {
         let ahead = daysAhead(u, now: now, zone: zone)
         if ahead > reach { return .later }
         if ahead < -1 { return .gone }

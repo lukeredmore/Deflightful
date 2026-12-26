@@ -26,6 +26,14 @@ export interface Deps {
   aero?: Pick<AeroApi, "flightsByIdent" | "searchRouteWindow">;
   verifier?: TokenVerifier;
   now?: () => Date;
+  maxAheadDays?: number;
+}
+
+function configuredMaxAheadDays(override?: number): number {
+  if (override !== undefined) return Math.min(365, Math.max(2, Math.trunc(override)));
+  const raw = Number.parseInt(Deno.env.get("LOOKUP_MAX_AHEAD_DAYS") ?? "", 10);
+  if (!Number.isFinite(raw)) return 2;
+  return Math.min(365, Math.max(2, raw));
 }
 
 const DAY_MS = 86_400_000;
@@ -180,17 +188,18 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     ) {
       throw new ApiError("invalid_request", 400, "Invalid date");
     }
-    // The provider serves 10 days back and 2 days ahead only: never spend a call outside.
+    // The provider serves 10 days back and up to `aheadDays` ahead (default 2, configurable via LOOKUP_MAX_AHEAD_DAYS).
     // The date is the local date at the origin airport, so a whole UTC day is the loose bound.
+    const aheadDays = configuredMaxAheadDays(deps.maxAheadDays);
     const dayEnd = new Date(start.getTime() + DAY_MS);
     if (
       dayEnd.getTime() <= now.getTime() - 10 * DAY_MS ||
-      start.getTime() > now.getTime() + 2 * DAY_MS
+      start.getTime() > now.getTime() + aheadDays * DAY_MS
     ) {
       throw new ApiError(
         "out_of_window",
         400,
-        "Date must be within 10 days back and 2 days ahead",
+        `Date must be within 10 days back and ${aheadDays} days ahead`,
       );
     }
 
@@ -221,7 +230,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       ));
       const to = new Date(Math.min(
         start.getTime() + 3 * DAY_MS,
-        now.getTime() + 2 * DAY_MS,
+        now.getTime() + aheadDays * DAY_MS,
       ));
       if (from.getTime() >= to.getTime()) return json({ flights: [] });
       const found = await status.flightsByIdent(ident, from, to, date);

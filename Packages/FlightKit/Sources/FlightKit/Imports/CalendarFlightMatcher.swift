@@ -198,6 +198,24 @@ public enum CalendarFlightMatcher {
         for (city, codes) in byCity {
             map[city] = codes.min { (busyRank[$0] ?? Int.max) < (busyRank[$1] ?? Int.max) }
         }
+        let suffixes = [
+            " international airport", " regional airport", " municipal airport", " national airport",
+            " metropolitan airport", " airport", " international", " intl", " airfield", " field",
+        ]
+        var byName: [String: [String]] = [:]
+        for airport in AirportDirectory.bundled().all {
+            guard let iata = airport.iata?.uppercased(), !iata.isEmpty else { continue }
+            var folded = SearchText.fold(airport.name)
+            for suffix in suffixes where folded.hasSuffix(suffix) {
+                folded = String(folded.dropLast(suffix.count))
+                break
+            }
+            guard folded.count >= 4, map[folded] == nil else { continue }
+            byName[folded, default: []].append(iata)
+        }
+        for (name, codes) in byName {
+            map[name] = codes.min { (busyRank[$0] ?? Int.max) < (busyRank[$1] ?? Int.max) }
+        }
         return map
     }
 

@@ -57,6 +57,9 @@ public struct SettingsView: View {
     @Environment(\.travelDocuments) private var documents
     /// Which security lane the leave time counts (`LeaveTimeSettings`).
     @AppStorage(LeaveTimeSettings.precheckKey) private var precheck = false
+    /// How many days ahead imported flights are auto-followed (`FollowAheadSettings`).
+    @AppStorage(FollowAheadSettings.key) private var followAheadDays = FollowAheadSettings.defaultDays
+    var onFollowAheadChanged: (() -> Void)?
     /// The deletion failed and the account is still signed in.
     @State private var deleteFailure: APIError?
     /// The export sheet offered from the deletion dialog (D5).
@@ -112,12 +115,14 @@ public struct SettingsView: View {
                 history: (any HistoryService)? = nil, onDeleteAccount: ((String?) async -> Bool)? = nil,
                 notifications: NotificationSettingsStore? = nil, calendar: CalendarSync? = nil,
                 friends: FriendsStore? = nil, profile: ProfileStore? = nil, travelTools: TravelToolsSource? = nil,
-                flights: MyFlightsStore? = nil, onClose: (() -> Void)? = nil) {
+                flights: MyFlightsStore? = nil, onClose: (() -> Void)? = nil,
+                onFollowAheadChanged: (() -> Void)? = nil) {
         self.init(session: session, units: units, onSignIn: onSignIn, history: history,
                   onDeleteAccount: onDeleteAccount, notifications: notifications, calendar: calendar, friends: friends,
                   profile: profile, scrolls: true, onClose: onClose)
         self.travelTools = travelTools
         self.flights = flights
+        self.onFollowAheadChanged = onFollowAheadChanged
     }
 
     init(session: SessionStore, units: Binding<Units>, onSignIn: (() -> Void)? = nil,
@@ -433,6 +438,7 @@ public struct SettingsView: View {
     private var preferencesCard: some View {
         var rows: [PreferenceRow] = [.notifications, .distance, .clock]
         if calendar != nil { rows.append(.calendar) }
+        rows.append(.followAhead)
         rows.append(.precheck)
         if appIcon != nil { rows.append(.appIcon) }
         return SettingsSection {
@@ -442,7 +448,7 @@ public struct SettingsView: View {
 
     @Environment(\.metricsScale) private var scale
 
-    enum PreferenceRow: Hashable { case appIcon, distance, clock, notifications, calendar, precheck }
+    enum PreferenceRow: Hashable { case appIcon, distance, clock, notifications, calendar, followAhead, precheck }
 
     @ViewBuilder private func preferenceRow(_ row: PreferenceRow, last: Bool) -> some View {
         switch row {
@@ -472,6 +478,16 @@ public struct SettingsView: View {
         case .calendar:
             SettingsRow(icon: "calendar", title: "Calendar", tint: SettingsStyle.orange, last: last,
                         action: { showingCalendar = true }) { RowChevron() }
+        case .followAhead:
+            SettingsMenuRow(icon: "calendar.badge.clock", title: "Follow Ahead", tint: SettingsStyle.teal, last: last,
+                            value: FollowAheadSettings.label(followAheadDays)) {
+                Picker("Follow Ahead", selection: $followAheadDays) {
+                    ForEach(FollowAheadSettings.options, id: \.self) { d in
+                        Text(FollowAheadSettings.label(d)).tag(d)
+                    }
+                }
+            }
+            .onChange(of: followAheadDays) { _, _ in onFollowAheadChanged?() }
         case .precheck:
             SettingsRow(icon: "checkmark.shield.fill", title: "TSA PreCheck", tint: SettingsStyle.green, last: last) {
                 Toggle("TSA PreCheck", isOn: $precheck).labelsHidden().tint(Theme.accent)

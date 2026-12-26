@@ -90,8 +90,9 @@ public final class ImportStore {
             }
             if !followed.isEmpty { parts.append("Added \(followed.map(Format.ident).joined(separator: ", ")).") }
             if later > 0 {
-                parts.append(later == 1 ? "1 flight will be added 2 days before it leaves."
-                                        : "\(later) flights will be added 2 days before they leave.")
+                let d = ImportFollower.reach
+                parts.append(later == 1 ? "1 flight will be added \(d) days before it leaves."
+                                        : "\(later) flights will be added \(d) days before they leave.")
             }
             if !notFound.isEmpty { parts.append("Couldn't find \(notFound.map(Format.ident).joined(separator: ", ")) to add.") }
             if !failed.isEmpty { parts.append("Couldn't follow \(failed.map(Format.ident).joined(separator: ", ")) now.") }
