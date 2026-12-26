@@ -215,22 +215,29 @@ public enum GateWalkTable {
 
 /// The bundled sizes of the airports the table does not list (`Resources/Reference/airport_sizes.json`,
 /// built by `Scripts/build_airport_sizes.py` from `supabase/seed/airports.csv`): large and small ICAO codes,
-/// every other airport medium.
+/// every other airport medium. It also lists the business airports (`supabase/seed/airports_business.csv`),
+/// the ones without scheduled service, which a search ranks after the airline airports.
 public struct AirportSizes: Sendable {
     private let large: Set<String>
     private let small: Set<String>
+    private let business: Set<String>
 
-    public init(large: Set<String>, small: Set<String>) { self.large = large; self.small = small }
+    public init(large: Set<String>, small: Set<String>, business: Set<String> = []) {
+        self.large = large; self.small = small; self.business = business
+    }
 
     /// The list in the package's resources; empty (everything medium) when it cannot be read.
     public static let bundled: AirportSizes = {
-        struct File: Decodable { var large: [String]; var small: [String] }
+        struct File: Decodable { var large: [String]; var small: [String]; var business: [String]? }
         guard let url = Bundle.module.url(forResource: "airport_sizes", withExtension: "json", subdirectory: "Reference")
                 ?? Bundle.module.url(forResource: "airport_sizes", withExtension: "json"),
               let data = try? Data(contentsOf: url), let f = try? JSONDecoder().decode(File.self, from: data)
         else { return AirportSizes(large: [], small: []) }
-        return AirportSizes(large: Set(f.large), small: Set(f.small))
+        return AirportSizes(large: Set(f.large), small: Set(f.small), business: Set(f.business ?? []))
     }()
+
+    /// An airport with no scheduled service, listed for private flights.
+    public func isBusiness(_ icao: String) -> Bool { business.contains(icao.uppercased()) }
 
     public func size(_ icao: String) -> AirportSize {
         let k = icao.uppercased()

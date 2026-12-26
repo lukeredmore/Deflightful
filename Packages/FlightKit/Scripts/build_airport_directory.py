@@ -2,7 +2,8 @@
 """Builds Sources/FlightKit/Resources/Reference/airports.tsv from the backend's airport seed.
 
 The app looks airports up on the device (city names, local times, globe pins, search suggestions), so it
-ships the same list the database seeds: supabase/migrations/20261028000002_airports_seed.sql. One line per
+ships the same list the database seeds: supabase/migrations/20261028000002_airports_seed.sql (airports with
+scheduled service) and 20261225000004_business_airports.sql (the ones private jets use). One line per
 airport, tab separated, in ICAO order:
 
     ICAO  IATA  name  city  country  lat  lon  tz  [former code]
@@ -21,7 +22,8 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SRC = ROOT / "supabase/migrations/20261028000002_airports_seed.sql"
+SRCS = [ROOT / "supabase/migrations/20261028000002_airports_seed.sql",
+        ROOT / "supabase/migrations/20261225000004_business_airports.sql"]
 OUT = ROOT / "Packages/FlightKit/Sources/FlightKit/Resources/Reference/airports.tsv"
 CSV = ROOT / "supabase/seed/airports.csv"
 
@@ -77,7 +79,7 @@ def coord(x: float) -> str:
 
 RENAMES = renames()
 rows = []
-for line in SRC.read_text(encoding="utf-8").splitlines():
+for line in (l for src in SRCS for l in src.read_text(encoding="utf-8").splitlines()):
     v = parse_row(line)
     if v is None:
         continue

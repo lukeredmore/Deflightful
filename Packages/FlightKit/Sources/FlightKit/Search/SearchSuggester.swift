@@ -200,9 +200,12 @@ public struct SearchSuggester: Sendable {
     struct AirportEntry: Sendable {
         var airport: Airport
         var words: [String]
-        /// Large airports first, the busiest of them ahead, those with no IATA code (strips and heliports) last.
+        /// Large airports first, the busiest of them ahead, those with no IATA code (strips and heliports) next to last,
+        /// and the business airports (no scheduled service) after all of them.
         var boost: Int
         var size: AirportSize
+        /// No scheduled service: listed for private flights.
+        var isBusiness = false
     }
 
     struct AirlineEntry: Sendable {
@@ -320,7 +323,7 @@ public struct SearchSuggester: Sendable {
         }
         // The countries the book leaves out: their large airports, else the medium ones.
         for (code, all) in listed.sorted(by: { $0.key < $1.key }) where !countries.contains(code) && code.count == 2 {
-            let served = all.filter { $0.iata != nil }
+            let served = all.filter { $0.iata != nil && !sizes.isBusiness($0.id) }
             let large = served.filter { sizes.size($0.id) == .large }
             let kept = large.isEmpty ? served.filter { sizes.size($0.id) == .medium } : large
             addCountry(code, Array((kept.isEmpty ? served : kept).prefix(4)), aliases: [])
@@ -336,6 +339,7 @@ public struct SearchSuggester: Sendable {
             let size = sizes.size(a.id)
             let rank = a.iata.flatMap { busy[$0] }
             let boost = (size == .large ? 60 : size == .medium ? 20 : 0) - (a.iata == nil ? 40 : 0)
+                - (sizes.isBusiness(a.id) ? 80 : 0)
                 + (rank.map { 19 - $0 * 18 / max(1, book.busy.count) } ?? 0)
             var words: [String] = []
             for w in SearchText.words(city) + SearchText.words(name) where !words.contains(where: { $0 == w }) { words.append(String(w)) }
@@ -344,8 +348,10 @@ public struct SearchSuggester: Sendable {
             cityKeys.append(city); nameKeys.append(name)
             if !city.isEmpty { byCity[city, default: []].append(i) }
             for w in words { byWord[w, default: []].append(i) }
-            if let code = a.iata?.lowercased(), !words.contains(code) { byWord[code, default: []].append(i) }
-            entries.append(AirportEntry(airport: a, words: words, boost: boost, size: size))
+            // A business airport's code is no word of a phrase ("nuw york" is a misspelt New York, not Whidbey Island).
+            if let code = a.iata?.lowercased(), !words.contains(code), !sizes.isBusiness(a.id) { byWord[code, default: []].append(i) }
+            entries.append(AirportEntry(airport: a, words: words, boost: boost, size: size,
+                                      isBusiness: sizes.isBusiness(a.id)))
         }
         self.airports = entries; airportsByCity = byCity; airportsByWord = byWord; airportIndex = index
         cityPrefixes = PrefixIndex(cityKeys.enumerated().map { ($1, $0) })
@@ -904,7 +910,8 @@ public struct SearchSuggester: Sendable {
         guard q.count >= 4, words.contains(where: { !Self.genericAirportWords.contains($0) }) else { return nil }
         // One word is a word of the airport's name, never its code: a code is read as one.
         if words.count == 1, q.count == 3 { return nil }
-        guard var ids = airportsByWord[words[0]] else { return nil }
+        // Words name an airline airport; a business one is named by its whole city or by code ("paris le caire" is not Le Touquet).
+        guard var ids = airportsByWord[words[0]]?.filter({ !airports[$0].isBusiness }), !ids.isEmpty else { return nil }
         for w in words.dropFirst() where !ids.isEmpty {
             guard let more = airportsByWord[w].map(Set.init) else { return nil }
             ids = ids.filter(more.contains)
@@ -921,7 +928,9 @@ public struct SearchSuggester: Sendable {
 
     private func cityMatch(_ ids: [Int], _ match: NameMatch) -> PlaceMatch {
         let found = cityAirports(ids)
-        return PlaceMatch(airports: found, match: match,
+        // A city only business airports stand in is a weaker name than an airline's ("Delta" is the airline, not Delta, BC).
+        let onlyBusiness = found.allSatisfy { airportIndex[$0.id].map { airports[$0].isBusiness } ?? false }
+        return PlaceMatch(airports: found, match: onlyBusiness && match == .exact ? .short : match,
                           isLarge: found.allSatisfy { airportIndex[$0.id].map { airports[$0].size == .large } ?? false })
     }
 
@@ -985,7 +994,9 @@ public struct SearchSuggester: Sendable {
     /// A city's airports: those that are not small, in the country of its largest (London is not also
     /// London, Ontario), large first, the busiest ahead; the largest alone when every one is small.
     private func cityAirports(_ ids: [Int]) -> [Airport] {
-        let entries = ids.map { airports[$0] }
+        // Business airports stand for a city only when it has no other: "Paris" is CDG and Orly, not Le Bourget.
+        let all = ids.map { airports[$0] }
+        let entries = all.contains { !$0.isBusiness } ? all.filter { !$0.isBusiness } : all
         guard let top = entries.max(by: { ($0.boost, $1.airport.id) < ($1.boost, $0.airport.id) }) else { return [] }
         let kept = entries.filter { $0.size != .small && $0.airport.country == top.airport.country }
         guard !kept.isEmpty else { return [top.airport] }
