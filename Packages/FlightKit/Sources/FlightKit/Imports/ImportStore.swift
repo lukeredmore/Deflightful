@@ -177,11 +177,10 @@ public final class ImportStore {
         phase = .failed(source, message)
     }
 
-    /// An airport the list knows, or three capitals that are not a booking word (the list on the device
-    /// is short; the server knows every airport).
+    /// An airport the bundled directory knows (all 3,975 airports in `airports.tsv`).
     var isAirport: (String) -> Bool {
         let airport = airport
-        return { airport($0) != nil || EmailFlightReader.plausibleAirport($0) }
+        return { airport($0) != nil }
     }
 
     /// What a file is read against, taken on the main actor so the reading itself can leave it.
