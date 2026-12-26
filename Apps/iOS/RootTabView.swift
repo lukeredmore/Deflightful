@@ -556,7 +556,11 @@ private struct SearchSheet: View {
                    onPlan: onPlan, planned: planned, onOpen: onOpen, onOpenKnown: onOpenKnown, onClose: { dismiss() },
                    onPrivate: { privateFlight = $0 })
             // Added: Search closes with the sheet, back to My Flights.
-            .privateFlightSheet($privateFlight, service: privateFlights) { flight in onFollowed(flight); dismiss() }
+            .privateFlightSheet($privateFlight, service: privateFlights) { flight in
+                privateFlight = nil
+                dismiss()
+                onFollowed(flight)
+            }
             .task(id: query) {
                 guard let query, !query.isEmpty else { return }
                 onQueryRun(query)

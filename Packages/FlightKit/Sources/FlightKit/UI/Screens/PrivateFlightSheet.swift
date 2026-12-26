@@ -39,11 +39,11 @@ final class PrivateFlightSheetModel {
     let original: Flight?
     var registration: String { didSet { clear(.registration) } }
     /// ICAO codes from the bundled list, "" until picked.
-    var origin: String { didSet { clear(.origin, .sameAirports, .departure, .arrival, .longFlight) } }
-    var destination: String { didSet { clear(.destination, .sameAirports, .arrival, .longFlight) } }
+    var origin: String { didSet { clear(.origin, .sameAirports, .departure, .arrival, .longFlight); followArrival() } }
+    var destination: String { didSet { clear(.destination, .sameAirports, .arrival, .longFlight); followArrival() } }
     /// The clock as picked, held as if it were GMT: 14:05 stays 14:05 when the airport changes, and `draft()`
     /// reads it in the airport's zone. The pickers show it in GMT.
-    var departure: Date { didSet { clear(.departure, .arrival, .longFlight) } }
+    var departure: Date { didSet { clear(.departure, .arrival, .longFlight); followArrival() } }
     /// The same for the arrival, on the destination's clock; nil leaves the estimate to the server.
     var arrival: Date? { didSet { clear(.arrival, .longFlight) } }
     /// An ICAO type, "" for none.
@@ -52,6 +52,10 @@ final class PrivateFlightSheetModel {
     /// Why the last save did not go through.
     private(set) var saveError: APIError?
     private(set) var isSaving = false
+    /// Counts the saves that did not go through; a tap while one is on its way is not one.
+    private(set) var refusals = 0
+    /// The arrival `addArrival()` suggested: it follows the route and the departure until the traveller sets another.
+    private var suggestedArrival: Date?
     private let airport: (String) -> Airport?
     private let now: Date
     private var initial: Snapshot!
@@ -120,11 +124,16 @@ final class PrivateFlightSheetModel {
     /// Starts the optional arrival two hours after the departure, on the destination's clock.
     func addArrival() {
         let later: TimeInterval = 2 * 3600
-        guard let from = airport(origin), let to = airport(destination) else {
-            arrival = departure.addingTimeInterval(later)
-            return
+        var suggested = departure.addingTimeInterval(later)
+        if let from = airport(origin), let to = airport(destination) {
+            suggested = Self.clock(Self.move(departure, from: .gmt, to: from.timeZone).addingTimeInterval(later), in: to.timeZone)
         }
-        arrival = Self.clock(Self.move(departure, from: .gmt, to: from.timeZone).addingTimeInterval(later), in: to.timeZone)
+        suggestedArrival = suggested
+        arrival = suggested
+    }
+
+    private func followArrival() {
+        if let arrival, arrival == suggestedArrival { addArrival() }
     }
 
     // MARK: Saving
@@ -171,6 +180,7 @@ final class PrivateFlightSheetModel {
         switch self.draft() {
         case .failure(let invalid):
             errors = Dictionary(uniqueKeysWithValues: invalid.problems.map { ($0, $0.message) })
+            refusals += 1
             return nil
         case .success(let d): draft = d
         }
@@ -186,6 +196,7 @@ final class PrivateFlightSheetModel {
         } catch {
             saveError = error
         }
+        refusals += 1
         return nil
     }
 
@@ -194,7 +205,6 @@ final class PrivateFlightSheetModel {
         switch saveError {
         case nil, .planLimit: nil
         case .offline where !isEditing: "You are offline. Your flight is not added yet."
-        case .privateFlightConflict: "This flight can no longer be changed"
         case .notFound: "This flight is no longer in My Flights."
         case .some(let e): e.saveMessage
         }
@@ -233,8 +243,6 @@ struct PrivateFlightSheet: View {
     var onSaved: (Flight) -> Void
     @State private var model: PrivateFlightSheetModel
     @State private var picking: Picking?
-    /// Bumped by a refused save: the sheet scrolls to what is wrong.
-    @State private var refusedTick = 0
     @FocusState private var focus: Field?
     @Environment(\.reference) private var reference
     @Environment(\.calendar) private var calendar
@@ -247,9 +255,14 @@ struct PrivateFlightSheet: View {
 
     init(service: any PrivateFlightService, flight: Flight? = nil, registration: String = "", now: Date = .now,
          onSaved: @escaping (Flight) -> Void) {
+        self.init(service: service, model: PrivateFlightSheetModel(flight: flight, registration: registration,
+                                                                   airport: PastFlightDirectory.shared.lookup, now: now),
+                  onSaved: onSaved)
+    }
+
+    init(service: any PrivateFlightService, model: PrivateFlightSheetModel, onSaved: @escaping (Flight) -> Void) {
         self.service = service; self.onSaved = onSaved
-        _model = State(initialValue: PrivateFlightSheetModel(flight: flight, registration: registration,
-                                                             airport: PastFlightDirectory.shared.lookup, now: now))
+        _model = State(initialValue: model)
     }
 
     var body: some View {
@@ -307,7 +320,7 @@ struct PrivateFlightSheet: View {
     private func submit() {
         focus = nil
         Task {
-            if let flight = await model.save(with: service) { onSaved(flight) } else { refusedTick += 1 }
+            if let flight = await model.save(with: service) { onSaved(flight) }
         }
     }
 
@@ -317,7 +330,7 @@ struct PrivateFlightSheet: View {
         return ScrollViewReader { proxy in
             ScrollView { body }
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: refusedTick) {
+                .onChange(of: model.refusals) {
                     let first = PrivateFlightSheetModel.Problem.allCases.first { model.errors[$0] != nil }
                     let target: Anchor = switch first {
                     case .registration: .registration
@@ -373,9 +386,12 @@ struct PrivateFlightSheet: View {
             .id(Anchor.departure)
 
             VStack(alignment: .leading, spacing: 0) {
-                if let arrival = Binding($model.arrival) {
+                if model.arrival != nil {
                     HStack(alignment: .bottom) {
-                        time("Arrival, local time", arrival)
+                        // Not `Binding($model.arrival)`: it unwraps by force, and the picker reads it once more
+                        // after the arrival is removed (nor may it write one back then).
+                        time("Arrival, local time", Binding(get: { model.arrival ?? model.departure },
+                                                            set: { if model.arrival != nil { model.arrival = $0 } }))
                         Spacer(minLength: 0)
                         Button { model.arrival = nil } label: {
                             Image(systemName: "xmark.circle.fill")

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Synchronization
 import Testing
 @testable import FlightKit
@@ -92,6 +93,28 @@ import Testing
         #expect(d.arrival == d.departure.addingTimeInterval(2 * 3600))
         m.arrival = nil
         #expect(try m.draft().get().arrival == nil)
+    }
+
+    /// Added before the airports are known, the suggested arrival follows them until the traveller sets one.
+    @Test func theSuggestedArrivalFollowsTheAirports() throws {
+        let m = Self.model(filled: false)
+        m.addArrival()
+        m.departure = Self.picked(12, 28, 14, 5)
+        m.origin = "LFPB"; m.destination = "KTEB"
+        var d = try m.draft().get()
+        #expect(d.arrival == d.departure.addingTimeInterval(2 * 3600))
+        #expect(m.arrival == Self.picked(12, 28, 10, 5), "16:05 in Paris is 10:05 in New York")
+        m.departure = Self.picked(12, 28, 15, 5)
+        d = try m.draft().get()
+        #expect(d.arrival == d.departure.addingTimeInterval(2 * 3600))
+        // Set by hand, it stays on its clock.
+        m.arrival = Self.picked(12, 28, 17)
+        m.destination = "EGLF"; m.departure = Self.picked(12, 28, 16)
+        #expect(m.arrival == Self.picked(12, 28, 17))
+        // Removed, it stays away.
+        m.arrival = nil
+        m.destination = "KTEB"
+        #expect(m.arrival == nil)
     }
 
     @Test func aNewSheetOpensOnTheNextHourOfThePhone() {
@@ -232,7 +255,9 @@ import Testing
     }
 
     @Test(arguments: [
-        (APIError.privateFlightConflict, "This flight can no longer be changed"),
+        (APIError.privateFlightTooLate, "This flight can no longer be changed"),
+        (.privateFlightDuplicate, "You already have this flight"),
+        (.privateFlightMonthlyLimit, "You have added 10 private flights in 30 days"),
         (.rateLimited, "Too many requests. Try again in a few minutes."),
         (.providerUnavailable, "Not saved. Try again."),
         (.unauthorized, "Please sign in again."),
@@ -242,6 +267,43 @@ import Testing
         let m = Self.model()
         #expect(await m.save(with: Service(error: error)) == nil)
         #expect(m.saveMessage == words)
+    }
+
+    /// A second tap while the first is on its way sends nothing and is no refusal.
+    @Test func twoSavesAtOnceSendOne() async throws {
+        let m = Self.model(), s = Held()
+        let first = Task { await m.save(with: s) }
+        while await !s.isWaiting { await Task.yield() }
+        #expect(m.isSaving)
+        #expect(await m.save(with: s) == nil)
+        #expect(m.refusals == 0 && m.errors.isEmpty && m.saveError == nil)
+        await s.release()
+        #expect(await first.value != nil)
+        #expect(await s.asked == 1)
+        #expect(m.refusals == 0 && !m.isSaving)
+        // A field in error and an answer that says no are refusals.
+        #expect(await m.save(with: Service(error: .offline)) == nil)
+        #expect(m.refusals == 1)
+        m.registration = ""
+        #expect(await m.save(with: s) == nil)
+        #expect(m.refusals == 2)
+    }
+
+    /// Holds an add until told to answer.
+    actor Held: PrivateFlightService {
+        private(set) var asked = 0
+        private var waiting: CheckedContinuation<Void, Never>?
+        var isWaiting: Bool { waiting != nil }
+        func release() { waiting?.resume(); waiting = nil }
+        func add(_ d: PrivateFlightDraft) async throws(APIError) -> Flight {
+            asked += 1
+            await withCheckedContinuation { waiting = $0 }
+            return Flight(providerId: "private:1", ident: d.registration, originIcao: d.origin,
+                          destinationIcao: d.destination, ownerId: UUID())
+        }
+        func edit(_ id: Flight.ID, _ draft: PrivateFlightDraft) async throws(APIError) -> Flight { throw .notFound }
+        func perform(_ action: PrivateFlightAction, on id: Flight.ID) async throws(APIError) -> Flight { throw .notFound }
+        func track(_ id: Flight.ID) async throws(APIError) -> PrivateTrack? { nil }
     }
 
     /// The phone's clock is off: the server's window reads as the departure's own error, not a search's.
@@ -297,6 +359,37 @@ import Testing
         #expect(await m.save(with: Service(error: .offline)) == nil)
         #expect(m.saveMessage == "Not saved. You're offline.")
     }
+
+    // MARK: On screen
+
+    #if os(macOS)
+    /// The sheet drawn in a window: removing the arrival takes its picker away while the picker still holds
+    /// its binding.
+    @Test func theArrivalCanBeRemovedOnScreen() async throws {
+        let m = Self.model()
+        let host = NSHostingView(rootView: PrivateFlightSheet(service: Service(), model: m) { _ in })
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 440, height: 560), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.contentView = host
+        func draw() async throws {
+            host.layoutSubtreeIfNeeded()
+            host.display()
+            try await Task.sleep(for: .milliseconds(100))
+            host.layoutSubtreeIfNeeded()
+        }
+        func pickers(_ v: NSView) -> Int { (v is NSDatePicker ? 1 : 0) + v.subviews.map(pickers).reduce(0, +) }
+        try await draw()
+        #expect(pickers(host) == 1)
+        for _ in 0..<2 {
+            m.addArrival()
+            try await draw()
+            #expect(pickers(host) == 2)
+            m.arrival = nil
+            try await draw()
+            #expect(pickers(host) == 1)
+        }
+    }
+    #endif
 
     // MARK: Aircraft
 

@@ -73,9 +73,8 @@ public final class SupabaseBackend: Sendable {
 
     /// Calls an edge function and decodes its JSON answer with `decode` (the same path the contract
     /// tests use).
-    /// - Parameter conflict: what a 409 means to this function (`private-flight`: too late, or a twin of
-    ///   another flight). Its body says `invalid_request`, which alone reads as an outage; other functions
-    ///   leave it nil and keep their mapping.
+    /// - Parameter conflict: what a 409 `invalid_request` means to this function (`private-flight`: too late).
+    ///   The code alone reads as an outage; other functions leave it nil and keep their mapping.
     func call<T: Sendable>(_ name: String, method: FunctionInvokeOptions.Method = .post, query: [URLQueryItem] = [],
                            body: Data? = nil, conflict: APIError? = nil,
                            decode: @Sendable (Data) throws -> T) async throws(APIError) -> T {
@@ -163,8 +162,10 @@ public final class SupabaseBackend: Sendable {
         case let e as FunctionsError:
             switch e {
             case .httpError(let code, let data):
-                if code == 409, let conflict { return conflict }
-                return functionError(status: code, body: data)
+                let mapped = functionError(status: code, body: data)
+                // A 409 whose code has its own meaning (`duplicate_flight`) keeps it.
+                if code == 409, mapped == .providerUnavailable, let conflict { return conflict }
+                return mapped
             case .relayError: return .providerUnavailable
             }
         case let e as PostgrestError:

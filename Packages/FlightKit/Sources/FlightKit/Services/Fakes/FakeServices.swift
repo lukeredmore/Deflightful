@@ -362,7 +362,7 @@ extension FakeFlightService {
         try checkSave()
         let plan = try plan(draft)
         if let existing = twin(of: plan.registration, near: plan.out) { return existing }
-        guard privateAdds < Self.monthlyAdds else { throw .rateLimited }
+        guard privateAdds < Self.monthlyAdds else { throw .privateFlightMonthlyLimit }
         guard followedIDs.count < Self.freeFollows else { throw .planLimit }
         let id = UUID()
         var flight = Flight(id: id, providerId: "private:\(id.uuidString.lowercased())", ident: plan.registration,
@@ -381,13 +381,13 @@ extension FakeFlightService {
         var flight = try ownFlight(id)
         // Said before the fields are checked, as the server does.
         guard flight.actualOff == nil, [.scheduled, .departed, .unknown].contains(flight.status) else {
-            throw .privateFlightConflict
+            throw .privateFlightTooLate
         }
         let plan = try plan(draft)
-        if twin(of: plan.registration, near: plan.out, except: id) != nil { throw .privateFlightConflict }
+        if twin(of: plan.registration, near: plan.out, except: id) != nil { throw .privateFlightDuplicate }
         let otherAircraft = flight.registration != plan.registration
         if otherAircraft {
-            guard privateAdds < Self.monthlyAdds else { throw .rateLimited }
+            guard privateAdds < Self.monthlyAdds else { throw .privateFlightMonthlyLimit }
             privateAdds += 1
             flight.position = nil
             tracks[id] = PrivateTrack(state: .waiting)
@@ -405,17 +405,17 @@ extension FakeFlightService {
         var track = tracks[id] ?? PrivateTrack(state: .waiting)
         switch action {
         case .canceled:
-            guard flight.actualOff == nil, before.contains(flight.status) else { throw .privateFlightConflict }
+            guard flight.actualOff == nil, before.contains(flight.status) else { throw .privateFlightTooLate }
             flight.status = .canceled
             track.state = .done
         case .tookOff(let at):
-            guard before.contains(flight.status) || flight.status == .enRoute else { throw .privateFlightConflict }
+            guard before.contains(flight.status) || flight.status == .enRoute else { throw .privateFlightTooLate }
             let at = try said(at, for: flight)
             flight.actualOff = at; flight.status = .enRoute
             track.offSource = .entered
         case .landed(let at, let airport):
             guard before.contains(flight.status) || [.enRoute, .landed].contains(flight.status) else {
-                throw .privateFlightConflict
+                throw .privateFlightTooLate
             }
             let at = try said(at, for: flight)
             if let off = flight.actualOff, at < off { throw .providerUnavailable }

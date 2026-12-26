@@ -307,12 +307,16 @@ function refusal(result: string): Error {
       return new ApiError("invalid_request", 409, "Too late for this change");
     case "exists":
       return new ApiError(
-        "invalid_request",
+        "duplicate_flight",
         409,
         "Another flight has this registration and departure",
       );
     case "monthly_limit":
-      return new ApiError("rate_limited", 429, "10 private flights in 30 days");
+      return new ApiError(
+        "monthly_limit",
+        429,
+        "10 private flights in 30 days",
+      );
     case "plan_limit":
       return new ApiError(
         "plan_limit",

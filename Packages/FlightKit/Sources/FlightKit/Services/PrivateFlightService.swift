@@ -64,18 +64,22 @@ public enum PrivateFlightAction: Sendable, Equatable {
 }
 
 extension APIError {
-    /// `409 invalid_request` from `private-flight`: it is too late for the change (the flight has left or is over),
-    /// or an edit would make the flight the same as another one of the traveller's.
-    public static let privateFlightConflict = APIError.rejected(
-        "This flight can't change any more, or you already have one with this aircraft and time.")
+    // What `private-flight` refuses, in the words the screens show (catalog keys).
+
+    /// `409 invalid_request`: it is too late for the change, the flight has left or is over.
+    public static let privateFlightTooLate = APIError.rejected("This flight can no longer be changed")
+    /// `409 duplicate_flight`: an edit would make the flight the same as another one of the traveller's.
+    public static let privateFlightDuplicate = APIError.rejected("You already have this flight")
+    /// `429 monthly_limit`: 10 aircraft added in 30 days.
+    public static let privateFlightMonthlyLimit = APIError.rejected("You have added 10 private flights in 30 days")
 }
 
 /// The traveller's own private flights (`private-flight`): add, edit, say it took off, landed or was canceled.
 /// Every call answers the flight as stored. Removing one is `FlightService.unfollow`.
 ///
 /// Errors: `.outOfWindow` (a departure from 12 hours back to 30 days ahead only), `.planLimit` (the free plan's
-/// three follows), `.rateLimited` (too many calls, or 10 aircraft in 30 days), `.notFound` (not the traveller's
-/// flight), `.privateFlightConflict` (a `.rejected`: too late, or the same as another flight).
+/// three follows), `.rateLimited` (too many calls), `.notFound` (not the traveller's flight), and
+/// `.privateFlightTooLate`, `.privateFlightDuplicate` and `.privateFlightMonthlyLimit`.
 public protocol PrivateFlightService: Sendable {
     /// Adds and follows the flight. A flight with the same aircraft within 2 hours of the departure is the one
     /// answered, unchanged.

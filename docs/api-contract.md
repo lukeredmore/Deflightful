@@ -5,7 +5,8 @@ Base URL: `<project>/functions/v1/<name>`. Every endpoint except `aeroapi-webhoo
 `unauthorized` (401), `invalid_request` (400/405), `not_found` (404), `rate_limited` (429),
 `plan_limit` (403), `out_of_window` (400, a `flight-lookup` date outside 10 days back and 2 ahead),
 `provider_unavailable` (503 or 500 for internal errors, also when the daily AeroAPI budget is spent),
-`invalid_transaction` (400, an App Store JWS that fails verification) and `purchase_owned_elsewhere` (409).
+`invalid_transaction` (400, an App Store JWS that fails verification), `purchase_owned_elsewhere` (409), and
+`duplicate_flight` (409) and `monthly_limit` (429) from `private-flight`.
 The app maps each code to an `APIError` case (`APIError(code:)`); an unknown code becomes
 `providerUnavailable`.
 
@@ -236,9 +237,11 @@ left out, and at most 12 hours before the planned departure. A time the travelle
   is accepted) or over 12 hours before the planned departure, or a landing before the take-off.
 - `400 out_of_window`: a departure outside the window.
 - `403 plan_limit`: the free plan's three follows are used.
-- `409 invalid_request`: too late for this change, the flight has left or is over; or an edit that would
-  make it the same as another unfinished flight of the traveller (same registration, departure within 2 hours).
-- `429 rate_limited`: too many calls, or 10 private flights in the last 30 days (created, or moved to another registration).
+- `409 invalid_request`: too late for this change, the flight has left or is over.
+- `409 duplicate_flight`: the edit would make it the same as another unfinished flight of the traveller (same
+  registration, departure within 2 hours).
+- `429 rate_limited`: over 60 calls in an hour.
+- `429 monthly_limit`: 10 private flights in the last 30 days (created, or moved to another registration).
 
 ## Flight event payload
 

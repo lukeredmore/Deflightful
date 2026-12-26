@@ -118,10 +118,10 @@ import Testing
 
     // MARK: Errors
 
-    @Test func aConflictIsTold() {
+    @Test func tooLateIsTold() {
         let body = Data(#"{"error":{"code":"invalid_request","message":"Too late for this change"}}"#.utf8)
         let error = FunctionsError.httpError(code: 409, data: body)
-        #expect(SupabaseBackend.map(error, deviceOnline: true, conflict: APIError.privateFlightConflict) == APIError.privateFlightConflict)
+        #expect(SupabaseBackend.map(error, deviceOnline: true, conflict: APIError.privateFlightTooLate) == APIError.privateFlightTooLate)
         // Without the conflict, a 409 stays what it was for every other function.
         #expect(SupabaseBackend.map(error, deviceOnline: true) == .providerUnavailable)
     }
@@ -130,12 +130,14 @@ import Testing
         func map(_ status: Int, _ code: String) -> APIError {
             let body = Data(#"{"error":{"code":"\#(code)","message":"x"}}"#.utf8)
             return SupabaseBackend.map(FunctionsError.httpError(code: status, data: body), deviceOnline: true,
-                                       conflict: APIError.privateFlightConflict)
+                                       conflict: APIError.privateFlightTooLate)
         }
         #expect(map(400, "out_of_window") == .outOfWindow)
         #expect(map(403, "plan_limit") == .planLimit)
         #expect(map(404, "not_found") == .notFound)
         #expect(map(429, "rate_limited") == .rateLimited)
+        #expect(map(429, "monthly_limit") == .privateFlightMonthlyLimit)
+        #expect(map(409, "duplicate_flight") == .privateFlightDuplicate)
     }
 
     // MARK: The fake
@@ -225,7 +227,7 @@ import Testing
             let f = try await svc.add(draft("N\(100 + i)AA"))
             try await svc.unfollow(f.id)
         }
-        await #expect(throws: APIError.rateLimited) { _ = try await svc.add(draft("N999AA")) }
+        await #expect(throws: APIError.privateFlightMonthlyLimit) { _ = try await svc.add(draft("N999AA")) }
     }
 
     @Test func editReplacesEveryField() async throws {
@@ -246,7 +248,7 @@ import Testing
         let out = Date.now.addingTimeInterval(3600)
         _ = try await svc.add(draft("N111AA", departure: out))
         let other = try await svc.add(draft("N222AA", departure: out))
-        await #expect(throws: APIError.privateFlightConflict) {
+        await #expect(throws: APIError.privateFlightDuplicate) {
             _ = try await svc.edit(other.id, draft("N111AA", departure: out.addingTimeInterval(1800)))
         }
     }
@@ -267,7 +269,7 @@ import Testing
         let svc = service()
         let flight = try await svc.add(draft())
         _ = try await svc.perform(.tookOff(.now), on: flight.id)
-        await #expect(throws: APIError.privateFlightConflict) { _ = try await svc.edit(flight.id, draft("N628TS")) }
+        await #expect(throws: APIError.privateFlightTooLate) { _ = try await svc.edit(flight.id, draft("N628TS")) }
     }
 
     @Test func landedSetsTheStatusTheTimeTheAirportAndTheTrack() async throws {
@@ -315,15 +317,15 @@ import Testing
 
         let b = try await svc.add(draft("N222AA"))
         _ = try await svc.perform(.tookOff(.now), on: b.id)
-        await #expect(throws: APIError.privateFlightConflict) { _ = try await svc.perform(.canceled, on: b.id) }
+        await #expect(throws: APIError.privateFlightTooLate) { _ = try await svc.perform(.canceled, on: b.id) }
     }
 
     @Test func nothingOnACanceledFlightButAnEdit() async throws {
         let svc = service()
         let flight = try await svc.add(draft())
         _ = try await svc.perform(.canceled, on: flight.id)
-        await #expect(throws: APIError.privateFlightConflict) { _ = try await svc.perform(.tookOff(.now), on: flight.id) }
-        await #expect(throws: APIError.privateFlightConflict) { _ = try await svc.perform(.landed(.now, airport: nil), on: flight.id) }
+        await #expect(throws: APIError.privateFlightTooLate) { _ = try await svc.perform(.tookOff(.now), on: flight.id) }
+        await #expect(throws: APIError.privateFlightTooLate) { _ = try await svc.perform(.landed(.now, airport: nil), on: flight.id) }
     }
 
     @Test func anAirlineFlightIsNotFoundForTheActions() async throws {

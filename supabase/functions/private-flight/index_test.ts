@@ -9,7 +9,7 @@ import {
   trackFlightId,
 } from "../_shared/test_util.ts";
 import { distanceKm, estimateMinutes } from "../_shared/private_flight.ts";
-import { handler } from "./handler.ts";
+import { handler, PRIVATE_MAX_PER_HOUR } from "./handler.ts";
 
 const db = await testDb();
 const NOW = new Date("2026-12-25T15:00:00Z");
@@ -222,9 +222,17 @@ test(db, "the free plan's follows limit private flights", async () => {
   );
 });
 
-test(db, "10 private flights a month, then rate_limited", async () => {
+test(db, "10 private flights a month, then monthly_limit", async () => {
   const a = await makeUser(db, "pro");
   await addMonth(a, 10);
+  await refused(await send("POST", a, FORM), 429, "monthly_limit");
+});
+
+test(db, "too many calls in an hour stay rate_limited", async () => {
+  const a = await makeUser(db);
+  for (let i = 0; i < PRIVATE_MAX_PER_HOUR; i++) {
+    await refused(await send("POST", a, {}), 400, "invalid_request");
+  }
   await refused(await send("POST", a, FORM), 429, "rate_limited");
 });
 
@@ -462,7 +470,7 @@ test(
     await refused(
       await send("PATCH", a, { ...FORM, flightId: id }),
       429,
-      "rate_limited",
+      "monthly_limit",
     );
     assertEquals([await flightOf(id), await trackOf(id)], before);
     const { registration } = before[0];
@@ -481,7 +489,7 @@ test(db, "an edit cannot become another flight of the traveller", async () => {
   await refused(
     await send("PATCH", a, { ...FORM, departure, flightId: id }),
     409,
-    "invalid_request",
+    "duplicate_flight",
   );
   assertEquals([await flightOf(id), await trackOf(id)], before);
   assertEquals((await addsOf(a)).length, 2);

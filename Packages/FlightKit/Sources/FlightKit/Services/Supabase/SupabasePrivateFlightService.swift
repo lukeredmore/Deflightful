@@ -62,17 +62,17 @@ public final class SupabasePrivateFlightService: PrivateFlightService {
 
     public func add(_ draft: PrivateFlightDraft) async throws(APIError) -> Flight {
         try await backend.call("private-flight", method: .post, body: Self.addBody(draft),
-                               conflict: .privateFlightConflict, decode: Self.decode)
+                               conflict: .privateFlightTooLate, decode: Self.decode)
     }
 
     public func edit(_ id: Flight.ID, _ draft: PrivateFlightDraft) async throws(APIError) -> Flight {
         try await backend.call("private-flight", method: .patch, body: Self.editBody(id, draft),
-                               conflict: .privateFlightConflict, decode: Self.decode)
+                               conflict: .privateFlightTooLate, decode: Self.decode)
     }
 
     public func perform(_ action: PrivateFlightAction, on id: Flight.ID) async throws(APIError) -> Flight {
         try await backend.call("private-flight", method: .post, body: Self.actionBody(action, on: id),
-                               conflict: .privateFlightConflict, decode: Self.decode)
+                               conflict: .privateFlightTooLate, decode: Self.decode)
     }
 
     public func track(_ id: Flight.ID) async throws(APIError) -> PrivateTrack? {
