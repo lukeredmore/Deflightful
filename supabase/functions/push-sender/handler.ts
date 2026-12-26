@@ -83,6 +83,37 @@ export interface Deps {
    * is unset, so the hook returns before reading a row.
    */
   sms?: SmsHookDeps;
+  /** Enables writing alerts to `push_outbox` for external push delivery (e.g. Web Push poller). */
+  outboxEnabled?: () => boolean;
+}
+
+function isOutboxEnabled(deps: Deps): boolean {
+  return (deps.outboxEnabled ?? (() => Deno.env.get("PUSH_OUTBOX_ENABLED") === "true"))();
+}
+
+function alertLevel(kind: string): "info" | "warn" | "error" {
+  if (kind === "cancel" || kind === "diversion" || kind === "connection_at_risk") {
+    return "error";
+  }
+  return IMMEDIATE_ALERTS.has(kind as Alert["kind"]) ? "warn" : "info";
+}
+
+interface OutboxRow {
+  user_id: string | null;
+  flight_id: string | null;
+  kind: string;
+  title: string;
+  body: string;
+  level: "info" | "warn" | "error";
+  deep_link: string;
+  tag: string | null;
+}
+
+async function enqueueOutbox(db: SupabaseClient, rows: OutboxRow[]): Promise<string[]> {
+  if (rows.length === 0) return [];
+  const { data, error } = await db.from("push_outbox").insert(rows).select("id");
+  if (error) throw new Error(`push_outbox insert failed: ${error.message}`);
+  return (data ?? []).map((r) => r.id as string);
 }
 
 export function configFromEnv(): ApnsConfig | undefined {
@@ -301,8 +332,9 @@ async function fanOut(
 
 interface SendCtx {
   db: SupabaseClient;
-  cfg: ApnsConfig;
-  jwt: string;
+  cfg?: ApnsConfig;
+  jwt?: string;
+  outbox: boolean;
   fetchFn: typeof fetch;
   evict: () => void;
   expiration: number;
@@ -475,7 +507,32 @@ async function deliver(
       console.error("sms hook failed", (e as Error).message);
     }
     const to = tokens.filter((t) => !off.has(t.user_id));
+    let outboxCount = 0;
+    if (ctx.outbox) {
+      const outboxRows: OutboxRow[] = [...users]
+        .filter((u) => !off.has(u))
+        .map((u) => ({
+          user_id: u,
+          flight_id: flight.id,
+          kind: a.kind,
+          title: text.title,
+          body: text.body,
+          level: alertLevel(a.kind),
+          deep_link: `somaflight://flight/${flight.id}`,
+          tag: `deflightful-${flight.id}`,
+        }));
+      outboxCount = (await enqueueOutbox(ctx.db, outboxRows)).length;
+    }
+    if (!ctx.cfg || !ctx.jwt) {
+      if (outboxCount > 0) {
+        tally.sent += outboxCount;
+        tally.kinds.push(a.kind);
+      }
+      continue;
+    }
     if (to.length === 0) continue;
+    const cfg = ctx.cfg;
+    const jwt = ctx.jwt;
     const body = {
       aps: {
         alert: text,
@@ -498,9 +555,9 @@ async function deliver(
       (tok) =>
         sendApns(tok, body, {
           pushType: "alert",
-          topic: ctx.cfg.bundleId,
-          sandbox: ctx.cfg.sandbox,
-          jwt: ctx.jwt,
+          topic: cfg.bundleId,
+          sandbox: cfg.sandbox,
+          jwt,
           priority: 10,
           expiration: ctx.expiration,
           collapseId,
@@ -530,11 +587,59 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       eventId?: unknown;
       program?: unknown;
       favorite?: unknown;
+      test?: unknown;
+      userId?: unknown;
+      title?: unknown;
+      body?: unknown;
     };
     try {
       body = await req.json();
     } catch {
       throw new ApiError("invalid_request", 400, "Invalid JSON");
+    }
+    if (body.test === true) {
+      let resolvedFlightId: string | null = null;
+      if (typeof body.flightId === "string" && UUID.test(body.flightId)) {
+        resolvedFlightId = body.flightId;
+      } else if (body.flightId === undefined) {
+        const latest = await deps.db.from("user_flights")
+          .select("flight_id")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (!latest.error && latest.data?.flight_id) {
+          resolvedFlightId = latest.data.flight_id as string;
+        }
+      } else {
+        throw new ApiError("invalid_request", 400, "flightId must be a UUID");
+      }
+      let resolvedUserId: string | null = null;
+      if (typeof body.userId === "string") {
+        if (!UUID.test(body.userId)) {
+          throw new ApiError("invalid_request", 400, "userId must be a UUID");
+        }
+        resolvedUserId = body.userId;
+      }
+      const deepLink = resolvedFlightId
+        ? `somaflight://flight/${resolvedFlightId}`
+        : "somaflight://";
+      const title = typeof body.title === "string" && body.title.trim()
+        ? body.title.trim()
+        : "Deflightful Test Alert";
+      const message = typeof body.body === "string" && body.body.trim()
+        ? body.body.trim()
+        : "Flight push notifications are connected. Tap to open Deflightful.";
+      const [outboxId] = await enqueueOutbox(deps.db, [{
+        user_id: resolvedUserId,
+        flight_id: resolvedFlightId,
+        kind: "test",
+        title,
+        body: message,
+        level: "info",
+        deep_link: deepLink,
+        tag: "deflightful-test",
+      }]);
+      return json({ ok: true, outboxId, deepLink });
     }
     const { flightId, eventId } = body;
     if (body.favorite !== undefined) {
@@ -554,8 +659,9 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       );
     }
     const cfg = deps.config();
-    if (!cfg) {
-      console.error("push-sender: APNS secrets are not set");
+    const outbox = isOutboxEnabled(deps);
+    if (!cfg && !outbox) {
+      console.error("push-sender: APNS secrets and PUSH_OUTBOX_ENABLED are not set");
       throw new ApiError("provider_unavailable", 503, "APNs is not configured");
     }
     const { db } = deps;
@@ -577,9 +683,11 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
 
     const nowDate = (deps.now ?? (() => new Date()))();
     const nowS = Math.floor(nowDate.getTime() / 1000);
-    const jwt = await apnsJwt(cfg.teamId, cfg.keyId, cfg.p8, nowS);
+    const jwt = cfg ? await apnsJwt(cfg.teamId, cfg.keyId, cfg.p8, nowS) : undefined;
     const fetchFn = deps.fetchFn ?? fetch;
-    const evict = () => evictApnsJwt(cfg.teamId, cfg.keyId, cfg.p8);
+    const evict = () => {
+      if (cfg) evictApnsJwt(cfg.teamId, cfg.keyId, cfg.p8);
+    };
     const hour = nowS + 3600;
 
     // Alerts: what this event is worth, each claimed once in alert_log, sent to the followers who
@@ -588,6 +696,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       db,
       cfg,
       jwt,
+      outbox,
       fetchFn,
       evict,
       expiration: hour,
@@ -628,14 +737,16 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
 
     // Friends who asked for alerts about the people following this flight: take-off, landing and big
     // delays among the alerts this call claimed, so a retry never sends them twice.
-    try {
-      const t = await deliverToFriends(send, flight, won);
-      alertTally.sent += t.sent;
-      alertTally.failed += t.failed;
-      alertTally.removed += t.removed;
-      alertTally.kinds.push(...t.kinds);
-    } catch (e) {
-      console.error("friend alerts failed", (e as Error).message);
+    if (cfg && jwt) {
+      try {
+        const t = await deliverToFriends(send, flight, won);
+        alertTally.sent += t.sent;
+        alertTally.failed += t.failed;
+        alertTally.removed += t.removed;
+        alertTally.kinds.push(...t.kinds);
+      } catch (e) {
+        console.error("friend alerts failed", (e as Error).message);
+      }
     }
 
     // Flights this one brings the aircraft for: their inbound late and predicted delay alerts, to
@@ -685,41 +796,44 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     }
 
     // Live Activities: tokens for this flight whose user still follows it (notify is not consulted).
-    const ends = flight.status === "arrived" || flight.status === "canceled" ||
-      kind === "arrival" || kind === "cancel";
-    const followers = await pagedUsers(db, flightId, false);
-    const laTokens = await tokensFor(db, "live_activity", followers, flightId);
-    const laPayload = {
-      aps: {
-        timestamp: nowS,
-        event: ends ? "end" : "update",
-        "content-state": contentState(flight, nowDate.getTime()),
-        ...(ends
-          ? {
-            "dismissal-date": nowS +
-              (kind === "cancel" || flight.status === "canceled" ? 3600 : 1800),
-          }
-          : {}),
-      },
-    };
-    const immediate = IMMEDIATE_KINDS.has(kind) ||
-      (kind === "update" && detected.some((a) => IMMEDIATE_ALERTS.has(a.kind)));
-    const laTally = await fanOut(
-      db,
-      "live_activity",
-      "live_activity",
-      laTokens,
-      (t) =>
-        sendApns(t, laPayload, {
-          pushType: "liveactivity",
-          topic: `${cfg.bundleId}.push-type.liveactivity`,
-          sandbox: cfg.sandbox,
-          jwt,
-          priority: immediate ? 10 : 5,
-          expiration: hour,
-        }, fetchFn),
-      { deleteOnSuccess: ends, onProviderRejected: evict },
-    );
+    let laTally: Tally = { sent: 0, failed: 0, removed: 0 };
+    if (cfg && jwt) {
+      const ends = flight.status === "arrived" || flight.status === "canceled" ||
+        kind === "arrival" || kind === "cancel";
+      const followers = await pagedUsers(db, flightId, false);
+      const laTokens = await tokensFor(db, "live_activity", followers, flightId);
+      const laPayload = {
+        aps: {
+          timestamp: nowS,
+          event: ends ? "end" : "update",
+          "content-state": contentState(flight, nowDate.getTime()),
+          ...(ends
+            ? {
+              "dismissal-date": nowS +
+                (kind === "cancel" || flight.status === "canceled" ? 3600 : 1800),
+            }
+            : {}),
+        },
+      };
+      const immediate = IMMEDIATE_KINDS.has(kind) ||
+        (kind === "update" && detected.some((a) => IMMEDIATE_ALERTS.has(a.kind)));
+      laTally = await fanOut(
+        db,
+        "live_activity",
+        "live_activity",
+        laTokens,
+        (t) =>
+          sendApns(t, laPayload, {
+            pushType: "liveactivity",
+            topic: `${cfg.bundleId}.push-type.liveactivity`,
+            sandbox: cfg.sandbox,
+            jwt,
+            priority: immediate ? 10 : 5,
+            expiration: hour,
+          }, fetchFn),
+        { deleteOnSuccess: ends, onProviderRejected: evict },
+      );
+    }
 
     const { kinds, ...alerts } = alertTally;
     return json({ ok: true, alerts, kinds, liveActivities: laTally });
@@ -743,8 +857,9 @@ async function sendProgram(
     );
   }
   const cfg = deps.config();
-  if (!cfg) {
-    console.error("push-sender: APNS secrets are not set");
+  const outbox = isOutboxEnabled(deps);
+  if (!cfg && !outbox) {
+    console.error("push-sender: APNS secrets and PUSH_OUTBOX_ENABLED are not set");
     throw new ApiError("provider_unavailable", 503, "APNs is not configured");
   }
   const { db } = deps;
@@ -758,9 +873,12 @@ async function sendProgram(
   const ctx: SendCtx = {
     db,
     cfg,
-    jwt: await apnsJwt(cfg.teamId, cfg.keyId, cfg.p8, nowS),
+    jwt: cfg ? await apnsJwt(cfg.teamId, cfg.keyId, cfg.p8, nowS) : undefined,
+    outbox,
     fetchFn: deps.fetchFn ?? fetch,
-    evict: () => evictApnsJwt(cfg.teamId, cfg.keyId, cfg.p8),
+    evict: () => {
+      if (cfg) evictApnsJwt(cfg.teamId, cfg.keyId, cfg.p8);
+    },
     expiration: nowS + 3600,
     eventId: null,
     sms: deps.sms,
@@ -795,8 +913,9 @@ async function sendFavorite(deps: Deps, raw: unknown): Promise<Response> {
     );
   }
   const cfg = deps.config();
-  if (!cfg) {
-    console.error("push-sender: APNS secrets are not set");
+  const outbox = isOutboxEnabled(deps);
+  if (!cfg && !outbox) {
+    console.error("push-sender: APNS secrets and PUSH_OUTBOX_ENABLED are not set");
     throw new ApiError("provider_unavailable", 503, "APNs is not configured");
   }
   const { db } = deps;
@@ -827,11 +946,32 @@ async function sendFavorite(deps: Deps, raw: unknown): Promise<Response> {
     tokensFor(db, "alert", users),
     tz(db, fav.airport_icao),
   ]);
+  const favText = favoriteProgramText(fav, zone);
+  let outboxSent = 0;
+  if (outbox) {
+    outboxSent = (await enqueueOutbox(db, [{
+      user_id: fav.user_id,
+      flight_id: null,
+      kind: "favorite_airport",
+      title: favText.title,
+      body: favText.body,
+      level: "warn",
+      deep_link: "somaflight://",
+      tag: `deflightful-airport-${fav.airport_icao}`,
+    }])).length;
+  }
+  if (!cfg) {
+    return json({
+      ok: true,
+      alerts: { sent: outboxSent, failed: 0, removed: 0 },
+      kinds: outboxSent > 0 ? ["favorite_airport"] : [],
+    });
+  }
   if (tokens.length === 0) {
     return json({
       ok: true,
-      alerts: { sent: 0, failed: 0, removed: 0 },
-      kinds: [],
+      alerts: { sent: outboxSent, failed: 0, removed: 0 },
+      kinds: outboxSent > 0 ? ["favorite_airport"] : [],
     });
   }
   const nowS = Math.floor(
@@ -840,7 +980,7 @@ async function sendFavorite(deps: Deps, raw: unknown): Promise<Response> {
   const jwt = await apnsJwt(cfg.teamId, cfg.keyId, cfg.p8, nowS);
   const body = {
     aps: {
-      alert: favoriteProgramText(fav, zone),
+      alert: favText,
       sound: "default",
       "thread-id": `airport:${fav.airport_icao}`,
     },
@@ -888,6 +1028,9 @@ export async function deliverToFriends(
   const tally: Sent = { sent: 0, failed: 0, removed: 0, kinds: [], won: [] };
   const alerts = forFriends(won);
   if (alerts.length === 0) return tally;
+  if (!ctx.cfg || !ctx.jwt) return tally;
+  const cfg = ctx.cfg;
+  const jwt = ctx.jwt;
   const { data, error } = await ctx.db.rpc("friend_alert_watchers", {
     p_flight: flight.id,
   });
@@ -924,9 +1067,9 @@ export async function deliverToFriends(
         (tok) =>
           sendApns(tok, body, {
             pushType: "alert",
-            topic: ctx.cfg.bundleId,
-            sandbox: ctx.cfg.sandbox,
-            jwt: ctx.jwt,
+            topic: cfg.bundleId,
+            sandbox: cfg.sandbox,
+            jwt,
             priority: 10,
             expiration: ctx.expiration,
             collapseId: `f:${ctx.eventId ?? flight.id}:${
