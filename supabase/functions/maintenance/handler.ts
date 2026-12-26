@@ -3,7 +3,7 @@
 //   an unfollow whose provider delete failed) go through releaseAlert, which deletes at the
 //   provider first and clears alert_id only on success. Bounded to ALERT_BATCH flights a run.
 // prune: prune_maintenance() deletes expired rate events, route cache, unviewed snapshots, old
-//   processed webhook rows and old events of unfollowed flights, in batches of PRUNE_BATCH rows until
+//   processed webhook rows, old delivered push_outbox rows and old events of unfollowed flights, in batches of PRUNE_BATCH rows until
 //   a batch comes back short (at most 20 batches per table per run).
 // poll: the polling refresh of followed flights (_shared/providers/poll.ts), every 5 minutes, for a
 //   status provider without a webhook. With STATUS_PROVIDER aeroapi (alerts by webhook) or none it

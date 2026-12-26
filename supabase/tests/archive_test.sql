@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(58);
+select plan(60);
 
 insert into auth.users (id, instance_id, aud, role, email)
 values
@@ -230,10 +230,15 @@ insert into airport_snapshots (icao, kind, fetched_at, last_viewed_at) values
   ('KSFO', 'departures', now() - interval '8 days', now() - interval '1 day');
 insert into route_cache (origin_icao, destination_icao, date, fetched_at) values
   ('LFPG', 'KSFO', '2026-10-01', now() - interval '2 hours');
+insert into push_outbox (user_id, kind, title, body, deep_link, created_at, delivered_at) values
+  ('a9a9a9a9-0000-0000-0000-000000000001', 'test', 'arch-old-delivered', 'b', '/f/1', now() - interval '31 days', now() - interval '31 days'),
+  ('a9a9a9a9-0000-0000-0000-000000000001', 'test', 'arch-recent-delivered', 'b', '/f/2', now() - interval '10 days', now() - interval '10 days'),
+  ('a9a9a9a9-0000-0000-0000-000000000001', 'test', 'arch-old-pending', 'b', '/f/3', now() - interval '40 days', null);
 insert into rate_events (user_id, endpoint, at)
 select 'a9a9a9a9-0000-0000-0000-000000000001', 'arch-loop', now() - interval '5 hours' from generate_series(1, 5);
 select ok((prune_maintenance(2) ->> 'rate_events')::int >= 6, 'prune loops batches until one comes back short');
 select ok((prune_maintenance(5000) ->> 'rate_events')::int >= 0, 'prune reports its counts');
+select ok((prune_maintenance(5000) ->> 'push_outbox')::int >= 0, 'prune reports push_outbox count');
 select is((select array_agg(endpoint order by endpoint) from rate_events
   where user_id = 'a9a9a9a9-0000-0000-0000-000000000001'), array['arch-new'], 'old rate events pruned');
 select is((select array_agg(body->>'t') from webhook_inbox where body->>'t' like 'arch-%'),
@@ -244,6 +249,10 @@ select is((select array_agg(icao) from airport_snapshots where icao in ('LFPG', 
   array['KSFO'], 'snapshots not viewed for 7 days pruned');
 select is((select count(*) from route_cache where origin_icao = 'LFPG' and destination_icao = 'KSFO'),
   0::bigint, 'expired route cache pruned');
+select is((select array_agg(title order by title) from push_outbox
+  where user_id = 'a9a9a9a9-0000-0000-0000-000000000001' and kind = 'test'),
+  array['arch-old-pending', 'arch-recent-delivered'],
+  'delivered push_outbox rows older than 30 days pruned; pending and recent kept');
 
 -- Signed delays, gate versus runway. G1: runway times only, 12 minutes early. G2: gate says 5 late, runway says
 -- 8 early (gate wins). G3: departure 70 hours late (clamped to the column's 2880), landed 3 minutes early.
