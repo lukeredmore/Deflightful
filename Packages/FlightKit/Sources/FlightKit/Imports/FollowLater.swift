@@ -43,6 +43,31 @@ public final class FollowLaterQueue {
         save()
     }
 
+    /// Fills missing `origin` or `destination` on queued flights from a matching candidate.
+    public func backfill(_ candidates: [ImportedFlight], airport: (String) -> Airport?, reference: ReferenceData) {
+        guard !candidates.isEmpty, items.contains(where: { $0.origin == nil || $0.destination == nil }) else { return }
+        var byKey: [String: ImportedFlight] = [:]
+        for c in candidates {
+            guard let ident = c.ident, !ident.isEmpty else { continue }
+            let key = FlightImportPlan.followKey(ident, c.day, reference: reference)
+            if byKey[key] == nil { byKey[key] = c }
+        }
+        var changed = false
+        for i in items.indices where items[i].origin == nil || items[i].destination == nil {
+            let key = FlightImportPlan.followKey(items[i].ident, items[i].day, reference: reference)
+            guard let match = byKey[key] else { continue }
+            if items[i].origin == nil, let o = match.origin {
+                items[i].origin = airport(o)?.id ?? o
+                changed = true
+            }
+            if items[i].destination == nil, let d = match.destination {
+                items[i].destination = airport(d)?.id ?? d
+                changed = true
+            }
+        }
+        if changed { save() }
+    }
+
     private static func key(_ owner: UUID?) -> String {
         "\(keyPrefix).\(owner?.uuidString.lowercased() ?? "none")"
     }
@@ -89,14 +114,21 @@ public enum ImportFollower {
     static func pick(_ u: UpcomingFlight, in found: [Flight], reference: ReferenceData,
                      airport: (String) -> Airport?) -> Flight? {
         let want = FlightImportPlan.followKey(u.ident, u.day, reference: reference)
-        return found.first { f in
+        let sameFlight = found.filter { f in
             guard let out = f.scheduledOut ?? f.estimatedOut ?? f.actualOut else { return false }
             let zone = airport(f.originIcao)?.timeZone ?? .gmt
             guard FlightImportPlan.followKey(f.ident, LocalDay(out, in: zone), reference: reference) == want else { return false }
             if let o = u.origin, !same(o, f.originIcao, f.originIata, airport) { return false }
-            if let d = u.destination, !same(d, f.destinationIcao, f.destinationIata, airport) { return false }
             return true
         }
+        if let exact = sameFlight.first(where: { f in
+            guard let d = u.destination else { return true }
+            return same(d, f.destinationIcao, f.destinationIata, airport)
+        }) {
+            return exact
+        }
+        // If destination was guessed from a multi-airport city (e.g., ORD vs MDW), allow the unique matching flight.
+        return sameFlight.count == 1 ? sameFlight[0] : nil
     }
 
     private static func same(_ code: String, _ icao: String, _ iata: String?, _ airport: (String) -> Airport?) -> Bool {
