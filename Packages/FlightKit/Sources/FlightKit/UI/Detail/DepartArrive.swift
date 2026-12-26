@@ -97,8 +97,21 @@ extension DetailFacts {
     }
 
     /// Departure and arrival as best known: actual, else estimated, else scheduled gate times.
-    static func bestOut(_ f: Flight) -> Date? { f.actualOut ?? f.estimatedOut ?? f.scheduledOut }
-    static func bestIn(_ f: Flight) -> Date? { f.actualIn ?? f.estimatedIn ?? f.scheduledIn }
+    /// A private flight has no gate: its actual times are the runway's.
+    static func bestOut(_ f: Flight) -> Date? {
+        f.actualOut ?? (f.isPrivate ? f.actualOff : nil) ?? f.estimatedOut ?? f.scheduledOut
+    }
+    static func bestIn(_ f: Flight) -> Date? {
+        f.actualIn ?? (f.isPrivate ? f.actualOn : nil) ?? f.estimatedIn ?? f.scheduledIn
+    }
+
+    /// Whole minutes between the two best times; nil when one is unknown or they are out of order, and for a
+    /// private flight that landed without a known take-off: its plan says nothing of how long it took.
+    static func tripMinutes(_ f: Flight) -> Int? {
+        guard let out = bestOut(f), let arr = bestIn(f), arr > out else { return nil }
+        if f.isPrivate, f.actualIn ?? f.actualOn != nil, f.actualOut ?? f.actualOff == nil { return nil }
+        return Int(arr.timeIntervalSince(out) / 60)
+    }
 
     /// Great-circle distance between the two airports in whole kilometres; nil when either is unknown.
     static func distanceKm(origin: Airport?, destination: Airport?) -> Int? {
@@ -113,7 +126,7 @@ extension DetailFacts {
     static func middleLine(_ f: Flight, origin: Airport?, destination: Airport?, unit: DistanceUnit) -> String? {
         var parts: [String] = []
         let out = bestOut(f), arr = bestIn(f)
-        if let out, let arr, arr > out { parts.append(span(minutes: Int(arr.timeIntervalSince(out) / 60))) }
+        if let minutes = tripMinutes(f) { parts.append(span(minutes: minutes)) }
         if let km = distanceKm(origin: origin, destination: destination) { parts.append(TravelFacts.distance(km, unit)) }
         if let out, let arr, let o = origin, let d = destination,
            isOvernight(departure: out, depTz: o.timeZone, arrival: arr, arrTz: d.timeZone) {
@@ -135,6 +148,8 @@ struct DepartArrive: View {
     var onAirport: (String) -> Void = { _ in }
     /// The likely departure gate while none is assigned (`FlightDetailStore.gatePrediction`).
     var predictedGate: GatePrediction? = nil
+    /// What is known of a private flight's aircraft: whether its times were seen or entered.
+    var track: PrivateTrack? = nil
     @Environment(\.units) private var units
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -146,25 +161,30 @@ struct DepartArrive: View {
         } else { nil }
         VStack(alignment: .leading, spacing: 0) {
             side(arriving: false, code: flight.originCode, icao: flight.originIcao, airport: origin, time: out,
-                 word: DetailFacts.timeWord(scheduled: flight.scheduledOut, estimated: flight.estimatedOut,
+                 word: flight.isPrivate ? PrivateFlightPage.timeWord(flight, arriving: false, track: track)
+                     : DetailFacts.timeWord(scheduled: flight.scheduledOut, estimated: flight.estimatedOut,
                                             actual: flight.actualOut),
-                 scheduled: flight.scheduledOut,
-                 offset: DetailFacts.offsetMinutes(scheduled: flight.scheduledOut, estimated: flight.estimatedOut,
+                 scheduled: plan(flight.scheduledOut),
+                 offset: DetailFacts.offsetMinutes(scheduled: plan(flight.scheduledOut), estimated: flight.estimatedOut,
                                                    actual: flight.actualOut),
                  gate: flight.gateOrigin, terminal: flight.terminalOrigin, belt: nil, marker: nil)
             middle
                 .scaledPadding(.vertical, 18)
             side(arriving: true, code: flight.destinationCode, icao: flight.destinationIcao, airport: destination,
                  time: arr,
-                 word: DetailFacts.timeWord(scheduled: flight.scheduledIn, estimated: flight.estimatedIn,
+                 word: flight.isPrivate ? PrivateFlightPage.timeWord(flight, arriving: true, track: track)
+                     : DetailFacts.timeWord(scheduled: flight.scheduledIn, estimated: flight.estimatedIn,
                                             actual: flight.actualIn),
-                 scheduled: flight.scheduledIn,
-                 offset: DetailFacts.offsetMinutes(scheduled: flight.scheduledIn, estimated: flight.estimatedIn,
+                 scheduled: plan(flight.scheduledIn),
+                 offset: DetailFacts.offsetMinutes(scheduled: plan(flight.scheduledIn), estimated: flight.estimatedIn,
                                                    actual: flight.actualIn),
                  gate: flight.gateDestination, terminal: flight.terminalDestination, belt: flight.baggageBelt,
                  marker: marker)
         }
     }
+
+    /// The schedule a time is held against; nil for a private flight, which is never late.
+    private func plan(_ date: Date?) -> Date? { flight.isPrivate ? nil : date }
 
     @ViewBuilder private var middle: some View {
         let line = DetailFacts.middleLine(flight, origin: origin, destination: destination, unit: units.distance)

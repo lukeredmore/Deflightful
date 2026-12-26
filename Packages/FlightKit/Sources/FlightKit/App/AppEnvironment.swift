@@ -337,7 +337,8 @@ public struct AppEnvironment: Sendable {
 
     @MainActor public func makeFlightDetailStore(id: Flight.ID, owner: UUID?) -> FlightDetailStore {
         let store = FlightDetailStore(id: id, flights: flights, airports: airports, history: detailHistory, insights: insights,
-                          security: security, gates: gates, faa: faa, cache: cache.scoped(for: owner), passes: passes.vault(for: owner),
+                          security: security, gates: gates, faa: faa, privateFlights: privateFlights,
+                          cache: cache.scoped(for: owner), passes: passes.vault(for: owner),
                           packs: cache.scoped(for: owner),
                           lookup: directory.lookup, simulatesWallet: simulatesWallet)
         store.connections = ConnectionStore(id: id, flights: flights, airports: airports, alternates: alternates,

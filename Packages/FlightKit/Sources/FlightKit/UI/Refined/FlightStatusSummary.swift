@@ -103,7 +103,7 @@ public struct FlightStatusSummary: Hashable, Sendable {
                 let time = Format.airportClock(date, destination, clock)
                 return words("Scheduled arrival \(time)")
             }
-            let delay = posted.flatMap { eta in flight.scheduledIn.map { Duration.seconds(eta.timeIntervalSince($0)) } }
+            let delay = flight.isPrivate ? nil : posted.flatMap { eta in flight.scheduledIn.map { Duration.seconds(eta.timeIntervalSince($0)) } }
             let change = delay.map { value -> String in
                 let minutes = Format.minutes(value)
                 if minutes == 0 { return words("On time") }

@@ -111,7 +111,7 @@ public struct MyFlightsView: View {
     /// "Stop Following", never "Delete".
     static let stopFollowing = "Stop Following"
     static func stopFollowingLabel(_ f: Flight) -> String {
-        let ident = Format.ident(f.ident)
+        let ident = f.displayIdent
         return String(localized: "Stop Following \(ident)", bundle: .main)
     }
 
@@ -310,7 +310,8 @@ public struct MyFlightsView: View {
 
     private func followedRow(_ flight: Flight, now: Date) -> some View {
         Button { onSelect(flight) } label: {
-            if flight.status == .canceled || store.previousGates[flight.id] != nil {
+            // The change row leads to the airline's rebooking options: not for a private flight.
+            if !flight.isPrivate, flight.status == .canceled || store.previousGates[flight.id] != nil {
                 FlightChangeRow(flight: flight, previousGate: store.previousGates[flight.id],
                                 origin: lookup(flight.originIcao), destination: lookup(flight.destinationIcao))
             } else {

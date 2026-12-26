@@ -35,8 +35,12 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
     /// Set on a private flight (a business jet, a charter): its owner. nil for an airline flight.
     public var ownerId: UUID?
 
-    /// A flight only its owner sees: its `ident` is the aircraft registration, it has no airline.
-    public var isPrivate: Bool { ownerId != nil }
+    /// A flight only its owner sees: its `ident` is the aircraft registration, it has no airline. The server's
+    /// rows carry an owner; one rebuilt from the Passport (`PastFlight.asFlight`) has none, only this prefix.
+    public var isPrivate: Bool { ownerId != nil || providerId.hasPrefix(Self.pastPrivatePrefix) }
+
+    /// What `PastFlight.asFlight` starts the `providerId` of a private flight with.
+    static let pastPrivatePrefix = "past-private-"
 
     /// The ident as shown: "AF 84" for an airline flight, the registration whole ("N628TS") for a private one.
     public var displayIdent: String { isPrivate ? ident : Format.ident(ident) }
@@ -167,9 +171,11 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(ownerId, forKey: .ownerId)
     }
 
-    /// Best known departure vs schedule (actual, else estimated).
-    public var departureDelay: Duration? { Self.delay(scheduled: scheduledOut, actual: actualOut, estimated: estimatedOut) }
+    /// Best known departure vs schedule (actual, else estimated); nil for a private flight, whose times are its
+    /// traveller's plan, not a schedule to be late against.
+    public var departureDelay: Duration? { isPrivate ? nil : Self.delay(scheduled: scheduledOut, actual: actualOut, estimated: estimatedOut) }
     public var arrivalDelay: Duration? {
+        if isPrivate { return nil }
         if status == .landed, actualIn == nil {
             return Self.delay(scheduled: scheduledOn, actual: actualOn, estimated: estimatedOn)
         }

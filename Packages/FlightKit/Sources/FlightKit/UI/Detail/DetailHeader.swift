@@ -10,9 +10,11 @@ import AppKit
 extension DetailFacts {
     /// "UA 990 · FRI, OCT 30": the flight number, then the day it leaves in the origin's zone.
     static func headerLine(_ f: Flight, origin: Airport?) -> String {
-        let ident = Format.ident(f.ident)
+        let ident = f.displayIdent
         guard let out = bestOut(f) else { return ident }
-        return "\(ident) · \(ScreenFormat.chipDay(out, origin?.timeZone ?? .gmt).uppercased())"
+        let day = ScreenFormat.chipDay(out, origin?.timeZone ?? .gmt).uppercased()
+        // A private flight of the Passport may have no registration.
+        return ident.isEmpty ? day : "\(ident) · \(day)"
     }
 
     /// "10h 55m", "3h 05m", "12m": hours and zero-padded minutes, minutes alone under an hour.
@@ -102,7 +104,7 @@ extension DetailFacts {
     /// "UA 990 San Francisco to Paris, departs Fri, Oct 30 15:20 SFO".
     static func shareText(_ f: Flight, origin: Airport?, destination: Airport?, clock: TimeStyle = .h24) -> String {
         let route = ScreenFormat.route(origin?.city ?? f.originCode, destination?.city ?? f.destinationCode)
-        var text = "\(Format.ident(f.ident)) \(route)"
+        var text = "\(f.displayIdent) \(route)"
         if let out = f.actualOut ?? f.estimatedOut ?? f.scheduledOut {
             let tz = origin?.timeZone ?? .gmt
             let day = ScreenFormat.chipDay(out, tz)
@@ -146,9 +148,13 @@ struct DetailHeader: View {
         }
     }
 
-    private var logo: some View {
-        AirlineLogo(airline: airline, code: airline?.iata ?? TravelFacts.airlineCode(ident: flight.ident),
-                    size: 36, decorative: true)
+    @ViewBuilder private var logo: some View {
+        if flight.isPrivate {
+            PrivateFlightMark(size: 36, decorative: true)
+        } else {
+            AirlineLogo(airline: airline, code: airline?.iata ?? TravelFacts.airlineCode(ident: flight.ident),
+                        size: 36, decorative: true)
+        }
     }
 }
 
@@ -197,8 +203,8 @@ struct WrappingDetailHeader<Mark: View>: View {
 /// actions as small circles in the header. The phone shows them in the glass action bar
 /// (`FlightDetailView.actionBar`, R4).
 struct DetailBottomBar<Menu: View>: View {
-    /// The live link and the flight in words (`FlightShareItem`).
-    var share: FlightShareItem
+    /// The live link and the flight in words (`FlightShareItem`); nil for a private flight, which is not shared.
+    var share: FlightShareItem?
     /// Alerts on or off; nil hides the bell (the flight is not followed or sends no more alerts).
     var notify: Bool?
     var onNotify: (Bool) -> Void
@@ -208,8 +214,10 @@ struct DetailBottomBar<Menu: View>: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            ShareLink(item: share, preview: SharePreview(share.title)) { icon("square.and.arrow.up") }
-                .accessibilityLabel("Share Flight")
+            if let share {
+                ShareLink(item: share, preview: SharePreview(share.title)) { icon("square.and.arrow.up") }
+                    .accessibilityLabel("Share Flight")
+            }
             bell
             more
         }

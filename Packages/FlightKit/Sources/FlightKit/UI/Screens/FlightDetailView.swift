@@ -122,7 +122,7 @@ public struct FlightDetailView: View {
         .failureAlert(Binding(get: { store.notifyError }, set: { if $0 == nil { store.clearNotifyError() } }),
                       title: "Couldn't Change Alerts", retry: { Task { await store.retryNotify() } })
         .confirmDestructive(isPresented: $confirmingStop,
-                            title: store.flight.map { String(localized: "Stop following \(Format.ident($0.ident))?",
+                            title: store.flight.map { String(localized: "Stop following \($0.displayIdent)?",
                                                              bundle: .main) } ?? "",
                             message: DetailFacts.stopFollowingMessage,
                             actionTitle: "Stop Following") { stopTracking() }
@@ -143,7 +143,8 @@ public struct FlightDetailView: View {
         }
         // Only a followed flight has a live link (the server checks the follow), so only it asks.
         .task(id: store.isFollowed ? store.flight?.id : nil) {
-            guard let id = store.flight?.id, store.isFollowed else { return }
+            guard let flight = store.flight, store.isFollowed, shows(.share, flight) else { return }
+            let id = flight.id
             if sharing == nil { sharing = FlightShareModel(flight: id, service: sharingService) }
             await sharing?.refresh()
         }
@@ -210,7 +211,7 @@ public struct FlightDetailView: View {
     /// kg CO2e for one passenger in the seat class noted (economy when none), from the great circle distance
     /// between the airports; nil until both are known, and for a canceled or private flight.
     private func emissions(_ f: Flight) -> Double? {
-        guard f.status != .canceled, let km = DetailFacts.distanceKm(origin: store.origin, destination: plannedDestination(f)),
+        guard !f.isPrivate, f.status != .canceled, let km = DetailFacts.distanceKm(origin: store.origin, destination: plannedDestination(f)),
               km > 0 else { return nil }
         return FlightEmissions.kilograms(km: km, seatClass: store.details?.seatClass, origin: store.origin?.country,
                                          destination: plannedDestination(f)?.country)
@@ -236,6 +237,11 @@ public struct FlightDetailView: View {
                                                              clock: units.clock),
                               window: window)
         }
+    }
+
+    /// True for a part this flight has: every part of an airline flight, what a private one has a real value for.
+    private func shows(_ section: PrivateFlightPage.Section, _ f: Flight) -> Bool {
+        !f.isPrivate || !PrivateFlightPage.hides(section)
     }
 
     private func airline(_ f: Flight) -> Airline? {
@@ -266,7 +272,8 @@ public struct FlightDetailView: View {
                                aircraft: flight.aircraftType.flatMap { reference.type($0) },
                                pass: store.boardingPass, predictedGate: store.gatePrediction,
                                // "Updated 12 min. ago" once older than its TTL (E9); the error card says it otherwise.
-                               freshness: store.isArchived || store.error != nil || connectivity?.isOnline == false
+                               // Nobody refreshes a private flight's plan: its age means nothing.
+                               freshness: flight.isPrivate || store.isArchived || store.error != nil || connectivity?.isOnline == false
                                    ? nil : (flight.updatedAt, Self.ttl(flight)),
                                now: now, onAirport: onAirport)
                     // Reloads a stale flight; drawn as a background so it adds no stack spacing.
@@ -277,6 +284,9 @@ public struct FlightDetailView: View {
                             }
                         }
                     }
+                if !store.isArchived, !PrivateFlightPage.actions(flight, now: now).isEmpty {
+                    PrivateFlightSection(store: store, flight: flight, now: now)
+                }
                 if !store.isArchived, !store.events.isEmpty {
                     Button {
                         proxy.scrollTo("flightUpdates", anchor: .top)
@@ -286,41 +296,44 @@ public struct FlightDetailView: View {
                     }
                     .foregroundStyle(Theme.accentText)
                 }
-                if !store.isArchived {
+                // A private flight's status line already says when it was last seen.
+                if !store.isArchived, !flight.isPrivate {
                     EstimatedProgressCard(flight: flight, origin: store.origin, destination: plannedDestination(flight), now: now)
                 }
                 // Canceled, or 3 hours late at the gate: the airline's line, its rebooking page, what to ask.
-                if !store.isArchived, CancellationKit.isShown(flight) {
+                if !store.isArchived, shows(.cancellationKit, flight), CancellationKit.isShown(flight) {
                     CancellationKitCard(flight: flight,
                                         contact: AirlineContacts.bundled.contact(airline(flight)?.id ?? flight.operator))
                 }
                 DepartArrive(flight: flight, origin: store.origin, destination: plannedDestination(flight), now: now,
-                             onAirport: onAirport, predictedGate: store.gatePrediction)
+                             onAirport: onAirport, predictedGate: store.gatePrediction, track: store.track)
                     .scaledPadding(.top, 16)
                 // An airport that did not load (E10): a quiet note, the flight itself is fine.
                 if store.sectionErrors[.origin] != nil || store.sectionErrors[.destination] != nil {
                     SectionNote(text: DetailFacts.airportsNote)
                 }
-                if let details = store.details {
-                    DetailTiles(details: details, onEdit: { if !store.isArchived { editing = $0 } },
+                // A private flight has no booking; the Passport keeps the seat its traveller typed.
+                if let details = store.details,
+                   !flight.isPrivate || (store.isArchived && DetailFacts.seatLine(details) != nil) {
+                    DetailTiles(details: details, showsBooking: !flight.isPrivate, onEdit: { if !store.isArchived { editing = $0 } },
                                 onPaste: pasteAction, hint: pasteHint,
                                 editing: $editing, store: store, empty: store.isArchived ? "Not noted" : "Tap to edit")
                         .scaledPadding(.top, 12)
                 }
                 // The boarding pass, kept on the device; on a followed flight without one, the row to add it.
-                if store.boardingPass != nil || store.takesBoardingPass {
+                if shows(.boardingPass, flight), store.boardingPass != nil || store.takesBoardingPass {
                     BoardingPassSection(store: store)
                         .id("boardingPass")
                 }
                 // About when the traveller's group is called, from the group on the pass.
-                if !store.isArchived,
+                if !store.isArchived, shows(.boardingGroup, flight),
                    let group = BoardingGroupTiming.estimate(flight, pass: store.boardingPass,
                                                             aircraft: flight.aircraftType.flatMap { reference.type($0) },
                                                             originTimeZone: store.origin?.timeZone, now: now) {
                     BoardingGroupRow(estimate: group, timeZone: store.origin?.timeZone ?? .current)
                 }
                 // Connections with other followed flights; other flights when canceled or a connection is at risk.
-                if let connections = store.connections, ConnectionSections.isShown(connections, flight: flight, now: now) {
+                if shows(.connections, flight), let connections = store.connections, ConnectionSections.isShown(connections, flight: flight, now: now) {
                     ConnectionSections(store: connections, flight: flight, now: now)
                 }
             }
@@ -334,15 +347,16 @@ public struct FlightDetailView: View {
                            destination: arrivalSide(flight),
                            timeZone: timeZoneChange(flight),
                            security: securityRow(flight, now: now),
-                           leave: store.isArchived ? nil : flight, now: now,
+                           // "Leave by" and the walk to the gate count an airline's check-in, security and gate.
+                           leave: store.isArchived || !shows(.gates, flight) ? nil : flight, now: now,
                            predictedDelay: store.delayPrediction(now: now), predictedGate: store.gatePrediction,
                            advisories: FAAFacts.rows(store, flight: flight, clock: units.clock, now: now),
                            onAirport: onAirport)
                     .id("goodToKnow")
-                FlightBriefSections(store: store, flight: flight, now: now)
+                if shows(.brief, flight) { FlightBriefSections(store: store, flight: flight, now: now) }
                 // Canceled or diverted: no arrival forecast and no inbound plane.
                 let insights = FlightDetailStore.showsInsights(flight.status)
-                if insights {
+                if insights, shows(.forecast, flight) {
                     ForecastSection(forecast: store.forecast)
                         .id("forecast")
                 }
@@ -359,7 +373,7 @@ public struct FlightDetailView: View {
                         CardTitle("Aircraft")
                             .scaledPadding(.bottom, 12)
                         AircraftRow(type: flight.aircraftType, registration: flight.registration,
-                                    tailLine: tailLine(flight))
+                                    isPrivate: flight.isPrivate, tailLine: tailLine(flight))
                     }
                 }
                 // Sunrises and sunsets seen from the plane, estimated from the schedule.
@@ -379,12 +393,14 @@ public struct FlightDetailView: View {
                     LandmarksCard(lines: landmarks)
                         .id("landmarks")
                 }
-                TimetableCard(rows: Timetable.rows(flight, originTz: store.origin?.timeZone,
+                TimetableCard(rows: Timetable.rows(flight, track: store.track, originTz: store.origin?.timeZone,
                                                    destinationTz: plannedDestination(flight)?.timeZone,
                                                    clock: units.clock))
                     .id("timetable")
-                AirlineCard(airline: airline(flight))
-                    .id("airline")
+                if shows(.airline, flight) {
+                    AirlineCard(airline: airline(flight))
+                        .id("airline")
+                }
                 if !store.isArchived {
                     TravelDocumentsCard(airline: airline(flight), departure: flight.scheduledOut,
                                         international: ReminderPlanner.isInternational(
@@ -399,7 +415,7 @@ public struct FlightDetailView: View {
                 if let history = store.routeHistory {
                     RouteHistoryCard(history: history, from: flight.originCode, to: flight.destinationCode)
                 }
-                UpdatesCard(events: store.events, timeZone: store.origin?.timeZone ?? .gmt)
+                UpdatesCard(events: store.events, isPrivate: flight.isPrivate, timeZone: store.origin?.timeZone ?? .gmt)
                     .id("flightUpdates")
                 if store.sectionErrors[.events] != nil, store.events.isEmpty {
                     SectionNote(text: DetailFacts.updatesNote)
@@ -427,7 +443,7 @@ public struct FlightDetailView: View {
                 ReportLink(url: DetailFacts.reportURL(flight, origin: store.origin?.timeZone ?? .gmt))
                     .scaledPadding(.top, Theme.Space.lg)
                 // Where the status comes from and how old it is (E9, D4); a Passport flight is the user's record.
-                if !store.isArchived {
+                if !store.isArchived, shows(.updatesSource, flight) {
                     StaleBadge(fetchedAt: flight.updatedAt, ttl: Self.ttl(flight), now: fixedNow,
                                source: FlightSource.name(flight))
                         .frame(maxWidth: .infinity)
@@ -438,7 +454,7 @@ public struct FlightDetailView: View {
             .scaledPadding(.horizontal, Theme.gutter)
         }
         .scaledPadding(.bottom, Self.barInHeader ? 24 : 12)
-        .connectionUpdates(store.connections, flight: flight, now: now)
+        .connectionUpdates(shows(.connections, flight) ? store.connections : nil, flight: flight, now: now)
     }
 
     /// The Mac's 360 pt panel has no room for a floating bar: its three buttons go in the header.
@@ -468,7 +484,7 @@ public struct FlightDetailView: View {
 
     /// The Mac panel's share, bell and menu, as small circles in the header.
     private func bottomBar(_ flight: Flight) -> some View {
-        DetailBottomBar(share: shareItem(flight), notify: notify(flight),
+        DetailBottomBar(share: shows(.share, flight) ? shareItem(flight) : nil, notify: notify(flight),
                         onNotify: toggleNotify, compact: true) {
             moreMenu(flight)
         }
@@ -478,8 +494,8 @@ public struct FlightDetailView: View {
     /// and Share.
     private func actionBar(_ flight: Flight) -> some View {
         let notify = notify(flight)
-        let share = shareItem(flight)
-        return GlassActionBarContainer(count: notify == nil ? 2 : 3) {
+        let share = shows(.share, flight) ? shareItem(flight) : nil
+        return GlassActionBarContainer(count: 1 + (notify == nil ? 0 : 1) + (share == nil ? 0 : 1)) {
             Menu { moreMenu(flight) } label: { GlassActionLabel(title: "More", systemImage: "ellipsis.circle") }
                 .menuIndicator(.hidden)
                 // Share stays on top even when the menu opens upward from the bar.
@@ -494,23 +510,27 @@ public struct FlightDetailView: View {
                 .accessibilityValue(notify ? "On" : "Off")
                 .accessibilityHint(alertsDenied ? "Notifications are off in Settings" : "")
             }
-            ShareLink(item: share, preview: SharePreview(share.title)) {
-                GlassActionLabel(title: "Share", systemImage: "square.and.arrow.up")
+            if let share {
+                ShareLink(item: share, preview: SharePreview(share.title)) {
+                    GlassActionLabel(title: "Share", systemImage: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share Flight")
             }
-            .accessibilityLabel("Share Flight")
         }
     }
 
     /// The rarer actions, behind More.
     @ViewBuilder private func moreMenu(_ flight: Flight) -> some View {
-        let share = shareItem(flight)
-        ShareLink(item: share, preview: SharePreview(share.title)) {
-            Label("Share", systemImage: "square.and.arrow.up")
+        if shows(.share, flight) {
+            let share = shareItem(flight)
+            ShareLink(item: share, preview: SharePreview(share.title)) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            if let sharing, sharing.isSharing {
+                Button("Stop Sharing", systemImage: "link.badge.minus") { Task { await sharing.stop() } }
+            }
+            Divider()
         }
-        if let sharing, sharing.isSharing {
-            Button("Stop Sharing", systemImage: "link.badge.minus") { Task { await sharing.stop() } }
-        }
-        Divider()
         if let a = airline(flight) {
             let links = AirlineCard.buttons(a)
             if !links.isEmpty {
@@ -536,7 +556,7 @@ public struct FlightDetailView: View {
             }
         }
         Divider()
-        if store.details != nil, !store.isArchived {
+        if store.details != nil, !store.isArchived, !flight.isPrivate {
             Button("Edit Flight Record", systemImage: "pencil") { editing = .bookingCode }
         }
         Button(DetailFacts.reportLabel, systemImage: "exclamationmark.bubble") {
@@ -545,7 +565,8 @@ public struct FlightDetailView: View {
                 if !accepted { Pasteboard.copy(DetailFacts.supportAddress) }
             }
         }
-        if store.isFollowed { FlightTextsMenuItem(model: flightTexts) }
+        // A private flight sends no text message: its registration and route stay off the phone network.
+        if store.isFollowed, !flight.isPrivate { FlightTextsMenuItem(model: flightTexts) }
         if store.isFollowed {
             // A reversible unfollow (D3): "Stop Following", with Undo, or a confirmation when Undo is not on offer.
             Button("Stop Following", systemImage: "bell.slash", role: .destructive) { stopFollowingTapped(flight) }
@@ -623,7 +644,11 @@ public struct FlightDetailView: View {
 
     /// The hero card's words and colour (R3), from the same summary as the home row.
     private func heroFacts(_ f: Flight, now: Date) -> HeroFacts {
-        HeroFacts.make(f, airline: airline(f), origin: store.origin, planned: plannedDestination(f),
+        if f.isPrivate {
+            return PrivateFlightPage.hero(f, track: store.track, origin: store.origin, destination: plannedDestination(f),
+                                          unit: units.distance, clock: units.clock, now: now)
+        }
+        return HeroFacts.make(f, airline: airline(f), origin: store.origin, planned: plannedDestination(f),
                        actual: store.destination, prediction: store.delayPrediction(now: now),
                        unit: units.distance, clock: units.clock, now: now)
     }
@@ -716,6 +741,8 @@ struct SectionNote: View {
 struct AircraftRow: View {
     var type: String?
     var registration: String?
+    /// A private flight's aircraft is known by its registration: nobody assigns one later.
+    var isPrivate = false
     /// "Your 3rd flight on F-GSQA" when the traveller has flown this tail before.
     var tailLine: String? = nil
     @ScaledMetric(relativeTo: .body) private var icon = 40
@@ -729,11 +756,12 @@ struct AircraftRow: View {
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.card))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(type.map(TravelFacts.aircraftName) ?? "Aircraft not assigned yet")
+                let known = type.map(TravelFacts.aircraftName) ?? (isPrivate ? registration : nil)
+                Text(known ?? "Aircraft not assigned yet")
                     .scaledFont(17, weight: .semibold)
-                    .foregroundStyle(type == nil ? Theme.secondary : Theme.primary)
+                    .foregroundStyle(known == nil ? Theme.secondary : Theme.primary)
                 let parts = [type, registration].compactMap { $0 }
-                if !parts.isEmpty {
+                if !parts.isEmpty, parts != [known] {
                     Text(parts.joined(separator: "  ·  "))
                         .scaledFont(14)
                         .foregroundStyle(Theme.secondary)
@@ -829,11 +857,13 @@ struct EventRow: View {
 /// samples (`position`, `eventText` nil) are left out, and the count line counts the rows shown.
 struct UpdatesCard: View {
     var events: [FlightEvent]
+    /// A private flight's updates name the runway, not a gate.
+    var isPrivate = false
     var timeZone: TimeZone
     @Environment(\.units) private var units
 
     private var shown: [(event: FlightEvent, text: String)] {
-        events.reversed().compactMap { e in DetailFacts.eventText(e).map { (e, $0) } }
+        events.reversed().compactMap { e in DetailFacts.eventText(e, isPrivate: isPrivate).map { (e, $0) } }
     }
 
     var body: some View {
@@ -961,8 +991,9 @@ enum DetailFacts {
         case .canceled: "Canceled"
         case .diverted: "Diverted"
         }
-        let airline = f.operator.map { AirportFacts.airlineCode($0) } ?? TravelFacts.airlineCode(ident: f.ident)
-        return "\(airline)  ·  \(f.originCode) to \(f.destinationCode)  ·  \(status)"
+        let who = f.isPrivate ? f.displayIdent
+            : f.operator.map { AirportFacts.airlineCode($0) } ?? TravelFacts.airlineCode(ident: f.ident)
+        return "\(who)  ·  \(f.originCode) to \(f.destinationCode)  ·  \(status)"
     }
 
     /// Time left or since, from the best known gate times.
@@ -982,8 +1013,10 @@ enum DetailFacts {
         }
     }
 
-    static func eventText(_ e: FlightEvent) -> String? {
+    static func eventText(_ e: FlightEvent, isPrivate: Bool = false) -> String? {
         switch e.kind {
+        case .departure where isPrivate: "Took off"
+        case .arrival where isPrivate: "Landed"
         case .gateChange: e.payload["gate"].map { "Gate changed to \($0)" } ?? "Gate changed"
         case .delay: e.payload["minutes"].flatMap(Int.init).map { "Delayed by \(Format.minutes($0))" } ?? "Delayed"
         case .departure: "Left the gate"

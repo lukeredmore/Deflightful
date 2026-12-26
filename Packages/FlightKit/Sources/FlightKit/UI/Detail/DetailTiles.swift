@@ -47,6 +47,8 @@ extension DetailFacts {
 /// button while empty; pasted text is kept only when it is a booking code.
 struct DetailTiles: View {
     var details: FollowDetails
+    /// False for a private flight: only its seat.
+    var showsBooking = true
     var onEdit: (DetailField) -> Void
     var onPaste: ((String) -> Void)?
     /// A short line under the tiles, such as why a paste was not kept.
@@ -65,7 +67,7 @@ struct DetailTiles: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                 : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             layout {
-                tile(icon: "ticket", title: "Booking code", value: details.bookingCode, field: .bookingCode)
+                if showsBooking { tile(icon: "ticket", title: "Booking code", value: details.bookingCode, field: .bookingCode) }
                 tile(icon: "carseat.right", title: "Seat", value: DetailFacts.seatLine(details), field: .seat)
             }
             if let hint {

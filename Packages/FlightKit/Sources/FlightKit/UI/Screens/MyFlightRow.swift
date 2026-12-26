@@ -22,14 +22,15 @@ extension DetailFacts {
         case .departed, .enRoute:
             guard let end = bestIn(f) else { return ("", f.status == .departed ? "DEPARTED" : "IN AIR") }
             let m = Int(end.timeIntervalSince(now) / 60)
-            guard m >= 1 else { return ("", "ARRIVING") }
+            // Nobody says a private flight is about to land: past its time, it is only in the air.
+            guard m >= 1 else { return ("", f.isPrivate ? "IN AIR" : "ARRIVING") }
             guard m >= 60 else { return ("\(m)m", "left") }
             let rest = twoDigits(m % 60)
             return ("\(m / 60)h", Format.words("\(rest)m left"))
         case .scheduled, .unknown:
             guard let out = bestOut(f) else { return ("", "SCHEDULED") }
             let s = out.timeIntervalSince(now)
-            guard s >= 60 else { return ("", "DEPARTING") }
+            guard s >= 60 else { return ("", f.isPrivate ? "SCHEDULED" : "DEPARTING") }
             if s >= 86_400 {
                 let d = Int(s / 86_400)
                 return ("\(d)", d == 1 ? "DAY" : "DAYS")
@@ -55,6 +56,8 @@ extension DetailFacts {
 struct FlightRowChrome<Countdown: View, Ends: View, Footer: View>: View {
     var airline: Airline?
     var code: String
+    /// The plain plane mark in place of an airline's.
+    var isPrivate: Bool
     var ident: String
     var day: String?
     var from: String
@@ -72,10 +75,10 @@ struct FlightRowChrome<Countdown: View, Ends: View, Footer: View>: View {
     /// The airline's mark beside the flight number.
     @ScaledMetric(relativeTo: .subheadline) private var mark: CGFloat = 24
 
-    init(airline: Airline?, code: String, ident: String, day: String?, from: String, to: String, line: String,
-         lineColor: Color, accessibilityText: String, @ViewBuilder countdown: () -> Countdown,
+    init(airline: Airline?, code: String, isPrivate: Bool = false, ident: String, day: String?, from: String, to: String,
+         line: String, lineColor: Color, accessibilityText: String, @ViewBuilder countdown: () -> Countdown,
          @ViewBuilder ends: () -> Ends, @ViewBuilder footer: () -> Footer) {
-        self.airline = airline; self.code = code; self.ident = ident; self.day = day; self.from = from; self.to = to
+        self.airline = airline; self.code = code; self.isPrivate = isPrivate; self.ident = ident; self.day = day; self.from = from; self.to = to
         self.line = line; self.lineColor = lineColor; self.accessibilityText = accessibilityText
         self.countdown = countdown(); self.ends = ends(); self.footer = footer()
     }
@@ -135,7 +138,11 @@ struct FlightRowChrome<Countdown: View, Ends: View, Footer: View>: View {
 
     private var logoAndIdent: some View {
         HStack(alignment: .center, spacing: 8) {
-            AirlineLogo(airline: airline, code: code, size: mark, decorative: true)
+            if isPrivate {
+                PrivateFlightMark(size: mark, decorative: true)
+            } else {
+                AirlineLogo(airline: airline, code: code, size: mark, decorative: true)
+            }
             Text(ui: ident)
                 .scaledFont(15)
                 .foregroundStyle(Theme.secondary)
@@ -277,7 +284,7 @@ public struct MyFlightRow: View {
     /// otherwise.
     static func timeTone(_ f: Flight, time: Date?, scheduled: Date?) -> Color? {
         if f.status == .canceled { return Theme.secondary }
-        guard let time, let scheduled, time.timeIntervalSince(scheduled) >= 15 * 60 else { return nil }
+        guard !f.isPrivate, let time, let scheduled, time.timeIntervalSince(scheduled) >= 15 * 60 else { return nil }
         return DetailFacts.offsetTone(Int(time.timeIntervalSince(scheduled) / 60))
     }
 
@@ -302,7 +309,7 @@ public struct MyFlightRow: View {
                                  estimated: estimated)
         let out = DetailFacts.bestOut(flight), arr = DetailFacts.bestIn(flight)
         FlightRowChrome(
-            airline: airline, code: code, ident: Format.ident(flight.ident), day: Self.day(flight, origin: origin),
+            airline: airline, code: code, isPrivate: flight.isPrivate, ident: flight.displayIdent, day: Self.day(flight, origin: origin),
             from: origin?.city ?? flight.originCode, to: destination?.city ?? flight.destinationCode,
             line: [count.value, count.unit].filter { !$0.isEmpty }.joined(separator: " "),
             lineColor: count.value.isEmpty ? unitColor : Theme.primary,
@@ -311,13 +318,13 @@ public struct MyFlightRow: View {
             countdown(count)
         } ends: {
             FlightRowEnd(icon: "arrow.up.right", code: flight.originCode, time: out, tz: origin?.timeZone,
-                         marker: nil, scheduled: flight.scheduledOut,
+                         marker: nil, scheduled: flight.isPrivate ? nil : flight.scheduledOut,
                          tone: Self.timeTone(flight, time: out, scheduled: flight.scheduledOut))
             FlightRowEnd(icon: "arrow.down.right", code: flight.destinationCode, time: arr, tz: destination?.timeZone,
                          marker: Self.marker(flight, origin: origin, destination: destination),
-                         scheduled: flight.scheduledIn,
+                         scheduled: flight.isPrivate ? nil : flight.scheduledIn,
                          tone: Self.timeTone(flight, time: arr, scheduled: flight.scheduledIn),
-                         estimated: estimated && status.progress != nil)
+                         estimated: estimated && status.progress != nil || PrivateFlightPage.isArrivalEstimated(flight))
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if let progress = status.progress {
@@ -371,7 +378,7 @@ public struct MyFlightRow: View {
                        status: FlightStatusSummary, clock: TimeStyle = .h24) -> String {
         let from = UIText.localized(origin?.city ?? f.originCode)
         let to = UIText.localized(destination?.city ?? f.destinationCode)
-        var parts = [Format.ident(f.ident), String(localized: "\(from) to \(to)", bundle: .main)]
+        var parts = [f.displayIdent, String(localized: "\(from) to \(to)", bundle: .main)]
         if let day = Self.day(f, origin: origin) { parts.append(day) }
         let unit = UIText.localized(c.unit)
         parts.append(c.value.isEmpty ? unit.capitalized : "\(c.value) \(unit.lowercased())")

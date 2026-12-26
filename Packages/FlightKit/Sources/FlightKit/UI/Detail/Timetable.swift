@@ -30,8 +30,10 @@ enum Timetable {
         return estimated.map { Point(date: $0, actual: false) }
     }
 
-    static func rows(_ f: Flight, originTz: TimeZone? = .gmt, destinationTz: TimeZone? = .gmt,
+    /// - Parameter track: for a private flight, whether its runway times were seen or entered.
+    static func rows(_ f: Flight, track: PrivateTrack? = nil, originTz: TimeZone? = .gmt, destinationTz: TimeZone? = .gmt,
                      clock: TimeStyle = .h24) -> [TimetableRow] {
+        if f.isPrivate { return privateRows(f, track: track, originTz: originTz, destinationTz: destinationTz, clock: clock) }
         let out = best(actual: f.actualOut, estimated: f.estimatedOut)
         let off = best(actual: f.actualOff, estimated: f.estimatedOff)
         let on = best(actual: f.actualOn, estimated: f.estimatedOn)
@@ -70,6 +72,31 @@ enum Timetable {
             span(.totals, "Air Time", scheduled: (f.scheduledOff, f.scheduledOn), other: (off, on)),
             span(.totals, "Total Time", scheduled: (f.scheduledOut, f.scheduledIn), other: (out, inn)),
         ]
+    }
+
+    /// A private flight has no gate and no taxi time: when it took off, when it landed, the time between. It is not
+    /// held against its plan, so no time is late.
+    private static func privateRows(_ f: Flight, track: PrivateTrack?, originTz: TimeZone?, destinationTz: TimeZone?,
+                                    clock: TimeStyle) -> [TimetableRow] {
+        func time(_ date: Date?, _ tz: TimeZone?) -> String {
+            date.map { Format.clock($0, tz ?? .gmt, clock) + (tz == nil ? " UTC" : "") } ?? unknown
+        }
+        func row(_ section: TimetableRow.Section, _ title: String, planned: Date?, other: Date?, arriving: Bool,
+                 _ tz: TimeZone?) -> TimetableRow {
+            let word = PrivateFlightPage.timeWord(f, arriving: arriving, track: track)
+            return TimetableRow(section: section, title: title, scheduled: time(planned, tz), other: time(other, tz),
+                                otherLabel: word == "Scheduled" ? "Estimated" : word)
+        }
+        let off = f.actualOut ?? f.actualOff, on = f.actualIn ?? f.actualOn
+        var rows = [row(.depart, "Take Off", planned: f.scheduledOut, other: off, arriving: false, originTz),
+                    row(.arrive, "Land", planned: f.scheduledIn, other: on ?? f.estimatedIn, arriving: true, destinationTz)]
+        if let air = minutes(off, on) {
+            let around = rows.contains { $0.otherLabel == "Around" }
+            rows.append(TimetableRow(section: .totals, title: "Air Time",
+                                     scheduled: minutes(f.scheduledOut, f.scheduledIn).map(DetailFacts.span(minutes:)) ?? unknown,
+                                     other: DetailFacts.span(minutes: air), otherLabel: around ? "Around" : "Actual"))
+        }
+        return rows
     }
 
     /// Whole minutes from `a` to `b`; nil when either is unknown or the order is wrong.
