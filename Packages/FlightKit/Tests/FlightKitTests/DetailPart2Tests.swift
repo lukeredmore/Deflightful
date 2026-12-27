@@ -246,6 +246,33 @@ private func date(_ s: String) -> Date { try! Date(s, strategy: .iso8601) }
         #expect(AirlineCard.buttons(x).isEmpty)
     }
 
+    @Test func airlineCardBookingActions() throws {
+        let ana = Airline(id: "ANA", iata: "NH", name: "All Nippon Airways", colorPrimary: "#13448F",
+                          website: URL(string: "https://www.ana.co.jp"))
+        // Absent or blank booking code yields no actions.
+        #expect(AirlineCard.bookingActions(ana, bookingCode: nil).isEmpty)
+        #expect(AirlineCard.bookingActions(ana, bookingCode: "   \n").isEmpty)
+        #expect(AirlineCard.normalizedPNR("  k7pq2x ") == "K7PQ2X")
+
+        // Uses AirlineContacts.rebook (preserving required query parameters).
+        let anaActions = AirlineCard.bookingActions(ana, bookingCode: "k7pq2x")
+        #expect(anaActions.map(\.title) == ["CHECK IN", "MANAGE BOOKING"])
+        #expect(anaActions.allSatisfy {
+            $0.url.absoluteString == "https://aswbe.ana.co.jp/webapps/servicing/booking-search?CONNECTION_KIND=JPN&LANG=en"
+        })
+
+        // Falls back to airline.website when airline is not in AirlineContacts.
+        let custom = Airline(id: "ZZZ", name: "Custom Air", colorPrimary: "#000000",
+                             website: URL(string: "https://custom.example/fly?utm=1"))
+        let fallbackActions = AirlineCard.bookingActions(custom, bookingCode: "ABC123")
+        #expect(fallbackActions.map(\.title) == ["CHECK IN", "MANAGE BOOKING"])
+        #expect(fallbackActions.allSatisfy { $0.url.absoluteString == "https://custom.example/fly" })
+
+        // Returns empty when neither AirlineContacts.rebook nor a safe airline.website exists.
+        let bare = Airline(id: "ZZZ", name: "Nowhere Air", colorPrimary: "#000000")
+        #expect(AirlineCard.bookingActions(bare, bookingCode: "ABC123").isEmpty)
+    }
+
     @Test func routeHistoryExcludesTheFlightOnScreen() {
         let f = DetailPart1Tests.ua990
         let flights = [

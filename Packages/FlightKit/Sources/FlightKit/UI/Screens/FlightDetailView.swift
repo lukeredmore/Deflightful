@@ -383,7 +383,7 @@ public struct FlightDetailView: View {
                                                    destinationTz: plannedDestination(flight)?.timeZone,
                                                    clock: units.clock))
                     .id("timetable")
-                AirlineCard(airline: airline(flight))
+                AirlineCard(airline: airline(flight), bookingCode: store.details?.bookingCode)
                     .id("airline")
                 if !store.isArchived {
                     TravelDocumentsCard(airline: airline(flight), departure: flight.scheduledOut,
