@@ -480,15 +480,18 @@ private struct HomeGlobe: View {
     var body: some View {
         let content = home.globe
         let insets = ShellModel.globeInsets(in: geometry, detent: home.shell.detent)
-        GlobeMap(routes: content.routes, planes: content.planes, airports: content.airports, selection: $selection,
-                 focus: home.focus, recenter: home.shell.recenter, labels: labels, precipitation: precipitation,
-                 isolation: home.isolation,
-                 insets: insets, controlsScope: controlsScope,
-                 airportStatus: content.status)
-            // The whole screen, its safe area entirely the map's own (`insets`), lifted so that safe area
-            // can reach above the screen's top; the lift's strip at the bottom is always under the sheet.
-            .offset(y: -insets.lift)
+        Color.clear
             .ignoresSafeArea()
+            .overlay(alignment: .bottom) {
+                GlobeMap(routes: content.routes, planes: content.planes, airports: content.airports, selection: $selection,
+                         focus: home.focus, recenter: home.shell.recenter, labels: labels, precipitation: precipitation,
+                         isolation: home.isolation,
+                         insets: insets, controlsScope: controlsScope,
+                         airportStatus: content.status)
+                    // Extends `lift` above the screen's top while staying flush with its bottom edge, so
+                    // the map fills edge to edge behind the floating sheet and keeps the logo tucked.
+                    .frame(height: geometry.screenHeight + insets.lift)
+            }
     }
 }
 

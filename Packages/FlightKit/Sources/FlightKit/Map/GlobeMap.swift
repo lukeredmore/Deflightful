@@ -135,8 +135,8 @@ public struct GlobeViewport: Equatable, Sendable {
 /// in the map's own points. MapKit draws the camera's centre in the middle of the safe area, so the two
 /// share a centre; the safe area's bottom is where MapKit puts its logo and Legal link.
 public struct GlobeInsets: Equatable, Sendable {
-    /// How far the map is drawn above the screen's top (and ends above its bottom), so its safe area can
-    /// reach above the screen. The caller offsets the map by it.
+    /// How far the map extends above the screen's top while staying flush with its bottom edge (height
+    /// `screenHeight + lift`), so its safe area can reach above the screen without exposing a gap below.
     public var lift: CGFloat
     /// The framed area: the camera fits arcs and airports between these insets.
     public var framedTop: CGFloat
