@@ -87,10 +87,37 @@ public enum FlightImportPlan {
             seenFollows[followKey(f.ident, LocalDay(out, in: zone), reference: c.reference)] = "Already following"
         }
 
+        var extraLegs: [LegEdge] = []
+        for f in c.existing {
+            let zone = f.originTz.flatMap(TimeZone.init(identifier:)) ?? c.airport(f.originIcao)?.timeZone ?? .gmt
+            extraLegs.append(LegEdge(from: c.airport(f.originIcao)?.id.uppercased() ?? f.originIcao.uppercased(),
+                                     to: c.airport(f.destinationIcao)?.id.uppercased() ?? f.destinationIcao.uppercased(),
+                                     day: LocalDay(f.date, in: zone), numbered: !f.ident.isEmpty))
+        }
+        for f in c.followed {
+            guard let out = f.scheduledOut ?? f.estimatedOut else { continue }
+            let zone = c.airport(f.originIcao)?.timeZone ?? .gmt
+            extraLegs.append(LegEdge(from: c.airport(f.originIcao)?.id.uppercased() ?? f.originIcao.uppercased(),
+                                     to: c.airport(f.destinationIcao)?.id.uppercased() ?? f.destinationIcao.uppercased(),
+                                     day: LocalDay(out, in: zone), numbered: !f.ident.isEmpty))
+        }
+        for w in c.waiting {
+            guard let o = w.origin, let d = w.destination else { continue }
+            extraLegs.append(LegEdge(from: c.airport(o)?.id.uppercased() ?? o.uppercased(),
+                                     to: c.airport(d)?.id.uppercased() ?? d.uppercased(),
+                                     day: w.day, numbered: !w.ident.isEmpty))
+        }
+        let redundantSummaries = redundantSummaryIndices(in: items.map(\.flight), airport: c.airport, extraLegs: extraLegs)
+
         var out: [ImportCandidate] = []
         for (index, item) in items.enumerated() {
             var candidate = ImportCandidate(id: index, label: item.label, source: item.flight, action: .unusable(""),
                                             warnings: [])
+            if redundantSummaries.contains(index) {
+                candidate.action = .duplicate("Covered by connecting legs")
+                out.append(candidate)
+                continue
+            }
             let f = item.flight
             let departure = departureInstant(f, airport: c.airport)
             if departure > c.now {
@@ -125,6 +152,65 @@ public enum FlightImportPlan {
             out.append(candidate)
         }
         return out
+    }
+
+    struct LegEdge {
+        var from: String
+        var to: String
+        var day: LocalDay
+        var numbered: Bool
+    }
+
+    /// Indices of no-flight-number summary rows (`origin` → `destination`) whose route is already
+    /// covered on that day (or next day, for overnight connections) by a numbered flight or a 2+ leg chain.
+    static func redundantSummaryIndices(in flights: [ImportedFlight], airport: (String) -> Airport?,
+                                        bidirectional: Set<Int> = [],
+                                        extraLegs: [LegEdge] = []) -> Set<Int> {
+        func canon(_ code: String) -> String { airport(code)?.id.uppercased() ?? code.uppercased() }
+        func numbered(_ f: ImportedFlight) -> Bool {
+            !(f.ident ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        let itemLegs: [(index: Int, edge: LegEdge)] = flights.enumerated().compactMap { i, f in
+            guard let o = f.origin, let d = f.destination else { return nil }
+            let from = canon(o), to = canon(d)
+            guard from != to else { return nil }
+            return (i, LegEdge(from: from, to: to, day: f.day, numbered: numbered(f)))
+        }
+
+        var redundant = Set<Int>()
+        for (i, f) in flights.enumerated() {
+            guard !numbered(f), let rawO = f.origin, let rawD = f.destination else { continue }
+            let o = canon(rawO), d = canon(rawD)
+            guard o != d else { continue }
+
+            let nearby = itemLegs.compactMap { $0.index != i && (0...1).contains(f.day.days(to: $0.edge.day)) ? $0.edge : nil }
+                + extraLegs.filter { (0...1).contains(f.day.days(to: $0.day)) }
+
+            func covers(_ start: String, _ end: String) -> Bool {
+                if nearby.contains(where: { $0.from == start && $0.to == end && $0.numbered }) { return true }
+                var adj: [String: [String]] = [:]
+                for e in nearby { adj[e.from, default: []].append(e.to) }
+                // Require 2+ hops so identical unnumbered single-leg rows do not suppress each other.
+                var queue = (adj[start] ?? []).filter { $0 != end }
+                var visited: Set<String> = [start]
+                visited.formUnion(queue)
+                var head = 0
+                while head < queue.count {
+                    let cur = queue[head]; head += 1
+                    for next in adj[cur] ?? [] {
+                        if next == end { return true }
+                        if visited.insert(next).inserted { queue.append(next) }
+                    }
+                }
+                return false
+            }
+
+            if covers(o, d) || (bidirectional.contains(i) && covers(d, o)) {
+                redundant.insert(i)
+            }
+        }
+        return redundant
     }
 
     // MARK: Pieces
