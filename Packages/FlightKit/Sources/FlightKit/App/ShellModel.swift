@@ -141,25 +141,22 @@ public final class ShellModel {
     /// sheet's top, so the logo stays behind the sheet whatever its height and never moves (owner's call,
     /// 2026-11-01: following the sheet made it jump as the sheet came down). The safe area's top moves the
     /// same amount the other way, so the safe area keeps the framed area's centre, where MapKit draws the
-    /// camera's centre. That top would go above the screen, so the map is lifted that far
-    /// (`GlobeInsets.lift`) and ends that far above the screen's bottom, which the sheet always covers.
+    /// camera's centre. That top would go above the screen, so the map extends `GlobeInsets.lift` above the
+    /// screen's top while staying flush with its bottom edge (height `screenHeight + lift`), filling edge to
+    /// edge behind the floating sheet.
     ///
     /// Apple's MapKit terms want the logo and the Legal link shown; hiding them under the sheet is the
     /// owner's call.
     public static func globeInsets(in geometry: SheetGeometry, detent: SheetDetent) -> GlobeInsets {
         let screenTop = geometry.safeTop, framedBottom = geometry.top(of: .medium)
-        // Where the safe area ends on screen: the legal line, under the lowest sheet top. On a short
-        // screen (iPhone SE) the lift would end the map above that line, so it comes up to where the
-        // lifted map still reaches it.
-        let line = min(geometry.top(of: .collapsed) + legalTuck,
-                       ((geometry.screenHeight + screenTop + framedBottom) / 2).rounded(.down))
+        let line = min(geometry.top(of: .collapsed) + legalTuck, geometry.screenHeight)
         let lift = max(0, line - (screenTop + framedBottom))
         let height = geometry.screenHeight
         return GlobeInsets(lift: lift,
                            framedTop: screenTop + lift,
-                           framedBottom: height - lift - framedBottom,
+                           framedBottom: height - framedBottom,
                            safeTop: screenTop + framedBottom - line + lift,
-                           safeBottom: height - lift - line)
+                           safeBottom: height - line)
     }
 
     private func raiseIfCollapsed() {
