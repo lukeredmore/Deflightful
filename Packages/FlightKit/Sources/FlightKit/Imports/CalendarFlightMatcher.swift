@@ -55,10 +55,16 @@ public enum CalendarFlightMatcher {
     public static func matches(_ events: [CalendarEventSnapshot], ownCalendarId: String? = nil,
                                isAirport: (String) -> Bool, airport: (String) -> Airport? = { _ in nil },
                                deviceZone: TimeZone = .current) -> [Match] {
-        events.sorted { $0.start < $1.start }.compactMap { e in
+        let matched = events.sorted { $0.start < $1.start }.compactMap { e in
             isOwn(e, ownCalendarId: ownCalendarId) ? nil
                 : match(e, isAirport: isAirport, airport: airport, deviceZone: deviceZone)
         }
+        let bidirectional = Set(matched.enumerated().compactMap { i, m in
+            m.flight.ident == nil && (m.event.title.contains("↔") || m.event.location.contains("↔") || m.event.notes.contains("↔")) ? i : nil
+        })
+        let redundant = FlightImportPlan.redundantSummaryIndices(in: matched.map(\.flight), airport: airport,
+                                                                 bidirectional: bidirectional)
+        return matched.enumerated().compactMap { redundant.contains($0.offset) ? nil : $0.element }
     }
 
     /// An event Soma Flight wrote (Settings > Calendar): its link, its notes' last line, or its calendar.
@@ -71,7 +77,9 @@ public enum CalendarFlightMatcher {
     nonisolated(unsafe) static let flightWord =
         /(?i)(?:^|[^a-z])(flight|flights|vol|flug|vuelo|volo|voo|boarding|embarquement|départ|depart|departure)(?:[^a-z]|$)|✈|🛫|🛬/
     nonisolated(unsafe) static let routeArrow =
-        /(?:^|[^A-Za-z0-9])([A-Z]{3})\s*(?:→|->|=>|–|\u{2014}|-|>|›|»|✈︎|✈|\/|\s(?i:to|à|a|nach|para)\s)\s*([A-Z]{3})(?:[^A-Za-z0-9]|$)/
+        /(?:^|[^A-Za-z0-9])([A-Z]{3,4})\s*(?:→|↔|->|=>|–|\u{2014}|-|>|›|»|✈︎|✈|\/|\s(?i:to|à|a|nach|para)\s)\s*([A-Z]{3,4})(?![A-Za-z0-9])/
+    nonisolated(unsafe) static let routeArrowNext =
+        /\s*(?:→|↔|->|=>|–|\u{2014}|-|>|›|»|✈︎|✈|\/|\s(?i:to|à|a|nach|para)\s)\s*([A-Z]{3,4})(?![A-Za-z0-9])/
 
     static func match(_ e: CalendarEventSnapshot, isAirport: (String) -> Bool, airport: (String) -> Airport?,
                       deviceZone: TimeZone) -> Match? {
@@ -147,30 +155,39 @@ public enum CalendarFlightMatcher {
         return t.count > 60 ? String(t.prefix(59)) + "\u{2026}" : t
     }
 
-    /// "SFO → CDG", "SFO-CDG", "SFO to CDG", "CDG/SFO".
+    /// "SFO → CDG", "SFO-CDG", "SFO to CDG", "CDG/SFO", or chained "SEA → PHL → AVP".
     static func arrowedPair(_ text: String, isAirport: (String) -> Bool) -> (String, String)? {
         for m in text.matches(of: routeArrow) {
-            let a = String(m.1), b = String(m.2)
-            if a != b, isAirport(a), isAirport(b) { return (a, b) }
+            let a = String(m.1)
+            var b = String(m.2)
+            guard a != b, isAirport(a), isAirport(b) else { continue }
+            var cursor = m.range.upperBound
+            while let next = text[cursor...].prefixMatch(of: routeArrowNext) {
+                let c = String(next.1)
+                guard isAirport(c), c != a else { break }
+                b = c
+                cursor = next.range.upperBound
+            }
+            return (a, b)
         }
         return nil
     }
 
-    /// "San Francisco (SFO) to Paris (CDG)": the first two bracketed codes.
+    /// "San Francisco (SFO) to Paris (CDG)": the first and last bracketed codes when distinct.
     static func bracketedPair(_ text: String, isAirport: (String) -> Bool) -> (String, String)? {
-        let codes = text.matches(of: /\(([A-Z]{3})\)/).map { String($0.1) }.filter(isAirport)
+        let codes = text.matches(of: /\(([A-Z]{3,4})\)/).map { String($0.1) }.filter(isAirport)
         guard codes.count >= 2, codes[0] != codes[1] else { return nil }
-        return (codes[0], codes[1])
+        return (codes[0], codes.last! != codes[0] ? codes.last! : codes[1])
     }
 
     /// "San Francisco SFO", "SFO Terminal 2", "(SFO)": the one code in a place.
     static func singleCode(_ text: String, isAirport: (String) -> Bool) -> String? {
-        let codes = text.matches(of: /(?:^|[^A-Za-z0-9])([A-Z]{3})(?![A-Za-z0-9])/).map { String($0.1) }.filter(isAirport)
+        let codes = text.matches(of: /(?:^|[^A-Za-z0-9])([A-Z]{3,4})(?![A-Za-z0-9])/).map { String($0.1) }.filter(isAirport)
         return Set(codes).count == 1 ? codes[0] : nil
     }
 
     nonisolated(unsafe) static let destinationCodeCue =
-        /(?i:(?:^|[^a-z])(?:to|vers|nach|para|à|a|arriving|arrival|dest|destination)\s*[:\-]?\s*\(?([A-Z]{3})\)?(?![A-Za-z0-9]))/
+        /(?i:(?:^|[^a-z])(?:to|vers|nach|para|à|a|arrive|arrives|arriving|arrival|dest|destination)\s*[:\-]?\s*\(?([A-Z]{3,4})\)?(?![A-Za-z0-9]))/
     nonisolated(unsafe) static let destinationPhraseCue =
         /(?i:(?:^|[^a-z])(?:to|vers|nach|para|à)\s+)/
 
@@ -220,7 +237,7 @@ public enum CalendarFlightMatcher {
     }
 
     static func inferredDestination(title: String, notes: String, origin: String?, isAirport: (String) -> Bool) -> String? {
-        for text in [title, notes] {
+        for text in [notes, title] {
             for m in text.matches(of: destinationCodeCue) {
                 let code = String(m.1)
                 if code != origin, isAirport(code) { return code }

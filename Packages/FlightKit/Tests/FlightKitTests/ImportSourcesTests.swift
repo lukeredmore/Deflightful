@@ -244,6 +244,73 @@ import FlightImportKit
         #expect(m.flight.departure == nil)
     }
 
+    @Test func connectingSummarySuppressedWhenLegsPresent() throws {
+        let events = [
+            Self.event("Flight KSEA → KAVP", start: "2026-05-01T14:00:00Z", hours: 9),
+            Self.event("AA 1234 KSEA → KPHL", start: "2026-05-01T14:00:00Z", hours: 5),
+            Self.event("AA 5678 KPHL → KAVP", start: "2026-05-01T21:00:00Z", hours: 1),
+        ]
+        let matches = CalendarFlightMatcher.matches(events, isAirport: Self.isAirport, airport: Self.directory.lookup)
+        #expect(matches.map { $0.flight.ident } == ["AA1234", "AA5678"])
+        #expect(matches.map { $0.flight.origin } == ["KSEA", "KPHL"])
+        #expect(matches.map { $0.flight.destination } == ["KPHL", "KAVP"])
+
+        // FlightImportPlan.plan also marks a direct summary row as duplicate when connecting legs are present.
+        let planItems = events.compactMap { e in
+            CalendarFlightMatcher.match(e, isAirport: Self.isAirport, airport: Self.directory.lookup, deviceZone: Self.utc)
+                .map { (label: e.title, flight: $0.flight) }
+        }
+        let plan = FlightImportPlan.plan(planItems, context: Self.context())
+        #expect(plan[0].action == .duplicate("Covered by connecting legs"))
+        #expect(plan.filter(\.isActionable).count == 2)
+    }
+
+    @Test func bidirectionalConnectingTripSuppressedWhenLegsPresent() throws {
+        let events = [
+            Self.event("Flight KTYS ↔ KSYR", start: "2026-05-10T07:00:00Z", allDay: true),
+            Self.event("AA 5001 KTYS → KCLT", start: "2026-05-10T12:00:00Z", hours: 1),
+            Self.event("AA 5002 KCLT → KSYR", start: "2026-05-10T15:00:00Z", hours: 1.5),
+            Self.event("Flight KTYS ↔ KSYR", start: "2026-05-14T07:00:00Z", allDay: true),
+            Self.event("AA 5003 KSYR → KCLT", start: "2026-05-14T12:00:00Z", hours: 1.5),
+            Self.event("AA 5004 KCLT → KTYS", start: "2026-05-14T15:00:00Z", hours: 1),
+        ]
+        let matches = CalendarFlightMatcher.matches(events, isAirport: Self.isAirport, airport: Self.directory.lookup,
+                                                    deviceZone: Self.utc)
+        #expect(matches.map { $0.flight.ident } == ["AA5001", "AA5002", "AA5003", "AA5004"])
+    }
+
+    @Test func standaloneNoFlightNumberSummaryStillMatches() throws {
+        let e = Self.event("Flight KSEA → KAVP", start: "2026-05-01T14:00:00Z", hours: 9)
+        let matches = CalendarFlightMatcher.matches([e], isAirport: Self.isAirport, airport: Self.directory.lookup)
+        let m = try #require(matches.first)
+        #expect(m.flight.origin == "KSEA")
+        #expect(m.flight.destination == "KAVP")
+        #expect(m.strength == .likely)
+    }
+
+    @Test func legTitleWithFinalDestinationDoesNotOverwriteLegRoute() throws {
+        let routeInNotes = Self.event("Flight to Scranton (AA 1234)", location: "Seattle SEA", notes: "KSEA → KPHL",
+                                      start: "2026-05-01T14:00:00Z")
+        let arrivalInNotes = Self.event("Flight to AVP (AA 1235)", location: "SEA", notes: "Arrival: PHL",
+                                        start: "2026-05-01T14:00:00Z")
+        let multiSegmentSummary = Self.event("Flight SEA → PHL → AVP", start: "2026-05-01T14:00:00Z")
+
+        let m1 = try #require(CalendarFlightMatcher.match(routeInNotes, isAirport: Self.isAirport,
+                                                          airport: Self.directory.lookup, deviceZone: Self.utc))
+        #expect(m1.flight.origin == "KSEA")
+        #expect(m1.flight.destination == "KPHL")
+
+        let m2 = try #require(CalendarFlightMatcher.match(arrivalInNotes, isAirport: Self.isAirport,
+                                                          airport: Self.directory.lookup, deviceZone: Self.utc))
+        #expect(m2.flight.origin == "SEA")
+        #expect(m2.flight.destination == "PHL")
+
+        let m3 = try #require(CalendarFlightMatcher.match(multiSegmentSummary, isAirport: Self.isAirport,
+                                                          airport: Self.directory.lookup, deviceZone: Self.utc))
+        #expect(m3.flight.origin == "SEA")
+        #expect(m3.flight.destination == "AVP")
+    }
+
     // MARK: Follow
 
     actor StubFlights: FlightService {
