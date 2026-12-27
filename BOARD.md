@@ -1,11 +1,11 @@
 # Board
-<!-- board v1 prefix:FL next:56 -->
+<!-- board v1 prefix:FL next:57 -->
 
 ## Roadmap
 
 ## Doing
 - FL-1 P1 Soumission App Store de la build 2026112501 `since:2026-11-25`
-  Reste : Build 202612232251 envoyée à App Store Connect le 2026-12-23, pas soumise. Première version gratuite, Apple seul, sans Pro (docs/app-store-checklist.md, First release). Refus Apple du 2026-11-27 : règle 2.1, informations demandées ; réponse prête dans listing.md, à approuver par Quentin. Reste (Quentin) : contrat Apple, pages privacy et support, source de vol payante puis déploiement, clé APNs, archive des comptes supprimés, droits des images, note du fondateur, vidéo sur iPhone, iPad oui ou non. Reste (moi, ensuite) : captures refaites avec les heures d'arrivée, fiche poussée, build attachée, envoi en validation.
+  Reste : Build 202612270835 (commit c1c44b14) envoyée à App Store Connect le 2026-12-27, ni attachée ni soumise. Ajout de vol privé en erreur tant que private-flight, ses 4 migrations et les 9 fonctions qui filtrent owner_id ne sont pas déployées (FL-50). www.somalabs.me coupe la connexion HTTPS le 2026-12-27. Première version gratuite, Apple seul, sans Pro (docs/app-store-checklist.md, First release). Refus Apple du 2026-11-27 : règle 2.1, informations demandées ; réponse prête dans listing.md, à approuver par Quentin. Reste (Quentin) : contrat Apple, pages privacy et support, source de vol payante puis déploiement, clé APNs, archive des comptes supprimés, droits des images, note du fondateur, vidéo sur iPhone, iPad oui ou non. Reste (moi, ensuite) : captures refaites avec les heures d'arrivée, fiche poussée, build attachée, envoi en validation.
 - FL-2 P2 Version web (Apps/Web) : premier jet à finir `since:2026-11-11`
   Reste : Commits poussés sur main, rien déployé. Vérifier la connexion email réelle, le décodage du 503 de flight-lookup, les tests Deno des fonctions enveloppées.
 - FL-29 P2 Live Activity + Dynamic Island redesign (carte du trajet, progression sur le bord) `since:2026-12-02`
@@ -36,6 +36,8 @@
   Reste : Poussée et installée sur l'iPhone 18 Pro Max de Quentin (version 202612222107). Reste : fluidité du globe avec la pluie sur ce téléphone, vue iPad et Duo, message en cas d'échec réseau. Pas de bouton sur Mac ni sur le web. Source : Environment Canada (prévision mondiale, sans clé, usage commercial permis). RainViewer écarté (usage personnel seulement). Mention Environment Canada vérifiée le 2026-12-23, lien vers la licence ajouté. Tour de contrôle dans sa propre bulle (ce98accc).
 - FL-50 P2 Jets privés : suivi par immatriculation, spec à partir de mon propre vol `since:2026-12-25`
   Reste : Point de contrôle A atteint (tâches 1 à 9 et 7b, commit e7801475, rien poussé ni déployé) : ajout, page, heures saisies, Passport, widgets. Reste : accord de Quentin pour la partie B (suivi en direct, tâches 10 à 14), essai sur iPhone réel, déploiement serveur, accord écrit adsb.lol. Reste : prouver que les défauts de la tâche 8 sont fermés (retard moyen des compagnies encore affiché, heure captée sans vers).
+- FL-56 P2 Page de nouveautés : retards et avions, images dédiées `since:2026-12-26`
+  Reste : choix de l'objet et des textes par Quentin, puis intégration, captures, accord avant commit
 
 ## Blocked
 - FL-7 P1 Clé APNs et mise en prod des notifications
