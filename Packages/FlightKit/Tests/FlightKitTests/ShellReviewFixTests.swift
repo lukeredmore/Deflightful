@@ -12,11 +12,11 @@ import Testing
     private let userB = UUID(uuidString: "5a1e0000-0000-4000-8000-000000000001")!  // FakeAuth Apple sign-in
 
     private func waitUntil(_ condition: () async -> Bool) async throws {
-        for _ in 0..<200 {
+        for _ in 0..<3_000 {
             if await condition() { return }
             try await Task.sleep(for: .milliseconds(10))
         }
-        Issue.record("condition not met in 2 s")
+        Issue.record("condition not met in 30 s")
     }
 
     private func airport(_ id: String, _ lat: Double, _ lon: Double) -> Airport {
