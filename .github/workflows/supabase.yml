@@ -65,10 +65,12 @@ jobs:
           version: "3.8.0"
 
       # Migrations first so new functions see updated tables/RPCs.
+      # --include-all allows upstream migrations with earlier timestamps (e.g. 20261225*)
+      # merged after fork migrations (20261226*) to apply cleanly.
       # Intentionally omit `supabase config push` so local dev Auth URLs in
       # supabase/config.toml do not overwrite hosted Auth settings.
       - name: Push database migrations
-        run: supabase db push --remote="$SUPABASE_PROJECT_REF" --yes
+        run: supabase db push --remote="$SUPABASE_PROJECT_REF" --include-all --yes
 
       # Default Docker bundler (never --use-api) so WASM static_files boot cleanly.
       - name: Deploy Edge Functions

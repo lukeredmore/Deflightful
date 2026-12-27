@@ -32,6 +32,18 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
     public var status: FlightStatus
     public var position: Position?
     public var updatedAt: Date
+    /// Set on a private flight (a business jet, a charter): its owner. nil for an airline flight.
+    public var ownerId: UUID?
+
+    /// A flight only its owner sees: its `ident` is the aircraft registration, it has no airline. The server's
+    /// rows carry an owner; one rebuilt from the Passport (`PastFlight.asFlight`) has none, only this prefix.
+    public var isPrivate: Bool { ownerId != nil || providerId.hasPrefix(Self.pastPrivatePrefix) }
+
+    /// What `PastFlight.asFlight` starts the `providerId` of a private flight with.
+    static let pastPrivatePrefix = "past-private-"
+
+    /// The ident as shown: "AF 84" for an airline flight, the registration whole ("N628TS") for a private one.
+    public var displayIdent: String { isPrivate ? ident : Format.ident(ident) }
 
     public init(
         id: UUID = UUID(), providerId: String, ident: String, operator: String? = nil,
@@ -42,7 +54,7 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
         gateOrigin: String? = nil, gateDestination: String? = nil,
         terminalOrigin: String? = nil, terminalDestination: String? = nil, baggageBelt: String? = nil,
         aircraftType: String? = nil, registration: String? = nil, status: FlightStatus = .scheduled,
-        position: Position? = nil, updatedAt: Date = .now
+        position: Position? = nil, updatedAt: Date = .now, ownerId: UUID? = nil
     ) {
         self.id = id; self.providerId = providerId; self.ident = ident; self.operator = `operator`
         self.originIcao = originIcao; self.originIata = originIata
@@ -55,7 +67,7 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
         self.gateOrigin = gateOrigin; self.gateDestination = gateDestination
         self.terminalOrigin = terminalOrigin; self.terminalDestination = terminalDestination
         self.baggageBelt = baggageBelt; self.aircraftType = aircraftType; self.registration = registration
-        self.status = status; self.position = position; self.updatedAt = updatedAt
+        self.status = status; self.position = position; self.updatedAt = updatedAt; self.ownerId = ownerId
     }
 
     // Keys after .convertFromSnakeCase. Position is flat columns in the database.
@@ -68,7 +80,7 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
         case gateOrigin, gateDestination, terminalOrigin, terminalDestination, baggageBelt
         case aircraftType, registration, status
         case positionLat, positionLon, positionAltitudeFt, positionGroundSpeedKt, positionHeading, positionAt
-        case updatedAt
+        case updatedAt, ownerId
     }
 
     public init(from decoder: any Decoder) throws {
@@ -114,6 +126,7 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
             position = nil
         }
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        ownerId = try c.decodeIfPresent(UUID.self, forKey: .ownerId)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -155,11 +168,14 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
             try c.encode(p.at, forKey: .positionAt)
         }
         try c.encode(updatedAt, forKey: .updatedAt)
+        try c.encodeIfPresent(ownerId, forKey: .ownerId)
     }
 
-    /// Best known departure vs schedule (actual, else estimated).
-    public var departureDelay: Duration? { Self.delay(scheduled: scheduledOut, actual: actualOut, estimated: estimatedOut) }
+    /// Best known departure vs schedule (actual, else estimated); nil for a private flight, whose times are its
+    /// traveller's plan, not a schedule to be late against.
+    public var departureDelay: Duration? { isPrivate ? nil : Self.delay(scheduled: scheduledOut, actual: actualOut, estimated: estimatedOut) }
     public var arrivalDelay: Duration? {
+        if isPrivate { return nil }
         if status == .landed, actualIn == nil {
             return Self.delay(scheduled: scheduledOn, actual: actualOn, estimated: estimatedOn)
         }

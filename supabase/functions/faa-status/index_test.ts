@@ -4,6 +4,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   fakeVerifier,
+  insertPrivateFlight,
   loadIndexHandler,
   makeUser,
   test as baseTest,
@@ -522,4 +523,15 @@ test("contract examples match the handler's answers", async () => {
       now: () => new Date("2026-10-31T06:56:00Z"),
     })).body,
   );
+});
+
+test("the sweep leaves private flights out", async () => {
+  await insertPrivateFlight(db, await makeUser(db), {
+    origin_icao: "KLAX",
+    destination_icao: "KSFO",
+    scheduled_out: "2026-10-31T22:00:00Z",
+    scheduled_in: "2026-10-31T23:30:00Z",
+  });
+  const { out, pushed } = await sweep();
+  assertEquals([out.flights, pushed], [0, []]);
 });

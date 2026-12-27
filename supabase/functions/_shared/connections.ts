@@ -22,7 +22,10 @@ export type Broken =
   | "departed";
 
 /** The flights columns pairing and the verdict read. */
-export type ConnFlight = AlertFlight & { id: string };
+export type ConnFlight = AlertFlight & {
+  id: string;
+  owner_id?: string | null;
+};
 
 const VERDICTS: Verdict[] = ["comfortable", "tight", "at_risk", "missed"];
 /** Longest scheduled gap between landing and leaving that still reads as a connection. */

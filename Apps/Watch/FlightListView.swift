@@ -50,7 +50,7 @@ struct FlightRow: View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Circle().fill(ActivityPalette.color(display.level)).frame(width: 7, height: 7)
+                    Circle().fill(display.levelColor).frame(width: 7, height: 7)
                     Text(display.ident)
                         .font(.headline)
                         .foregroundStyle(ActivityPalette.primary)

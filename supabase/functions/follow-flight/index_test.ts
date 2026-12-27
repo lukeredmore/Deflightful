@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   fakeVerifier,
+  insertPrivateFlight,
   makeUser,
   test,
   testDb,
@@ -356,5 +357,67 @@ test(
     }
     assertEquals(aero.calls.create[0].start, "2026-11-03");
     assert(warns.some((w) => w.includes("ZZTY")));
+  },
+);
+
+test(
+  db,
+  "someone else's private flight answers exactly as an unknown one",
+  async () => {
+    const [a, b] = [await makeUser(db), await makeUser(db)];
+    const { id } = await insertPrivateFlight(db, a);
+    const aero = fakeAero();
+    const d = { db, aero, verifier: fakeVerifier };
+    for (const method of ["POST", "DELETE"]) {
+      const res = await handler(req(method, b, { flightId: id }), d);
+      const unknown = await handler(
+        req(method, b, { flightId: crypto.randomUUID() }),
+        d,
+      );
+      const status = method === "POST" ? 404 : 200;
+      assertEquals([res.status, unknown.status], [status, status]);
+      assertEquals(await res.text(), await unknown.text());
+    }
+    // The stranger's DELETE left the owner's flight and follow alone.
+    const left = await db.from("user_flights").select("user_id")
+      .eq("flight_id", id);
+    assertEquals(left.data, [{ user_id: a }]);
+    assertEquals(aero.calls.create, []);
+  },
+);
+
+test(
+  db,
+  "following one's own private flight again makes no provider alert",
+  async () => {
+    const a = await makeUser(db);
+    const { id } = await insertPrivateFlight(db, a);
+    const aero = fakeAero();
+    const res = await handler(
+      req("POST", a, { flightId: id, notify: false }),
+      { db, aero, verifier: fakeVerifier },
+    );
+    assertEquals(res.status, 200);
+    assertEquals(aero.calls.create, []);
+    assertEquals(await alertOf(id), null);
+  },
+);
+
+test(
+  db,
+  "unfollowing deletes a private flight and keeps an airline one",
+  async () => {
+    const a = await makeUser(db);
+    const mine = await insertPrivateFlight(db, a);
+    const airline = await makeFlight();
+    const d = { db, aero: fakeAero(), verifier: fakeVerifier };
+    await handler(req("POST", a, { flightId: airline }), d);
+    for (const id of [mine.id, airline]) {
+      const res = await handler(req("DELETE", a, { flightId: id }), d);
+      assertEquals(res.status, 200);
+    }
+    const left = await db.from("flights").select("id")
+      .in("id", [mine.id, airline]);
+    assertEquals(left.data, [{ id: airline }]);
   },
 );

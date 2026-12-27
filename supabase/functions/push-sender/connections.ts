@@ -5,6 +5,9 @@
 // within 24 hours of its landing, or landing where it leaves from within 24 hours before it. For each
 // user who follows this flight, the pairing runs over this flight and the candidates they follow (the
 // app's rule: shortest gaps win), so the alert goes to the users whose app shows that connection.
+//
+// Private flights are left out on both sides: their times are a plan, not a schedule, and a connection's
+// words (which can go out as a text) would carry the registration.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
   assess,
@@ -13,6 +16,7 @@ import {
   PAIR_WINDOW_MS,
   pairs,
 } from "../_shared/connections.ts";
+import { isPrivateFlight } from "../_shared/visible_flight.ts";
 
 /** Candidates read per direction, so a hub's busiest hour cannot run up the work. */
 export const MAX_CANDIDATES = 40;
@@ -39,6 +43,7 @@ async function candidates<F extends ConnFlight>(
       .eq("origin_icao", f.destination_icao)
       .gt("scheduled_out", iso(landing))
       .lte("scheduled_out", iso(landing + PAIR_WINDOW_MS))
+      .is("owner_id", null)
       .limit(MAX_CANDIDATES);
     if (error) throw new Error(`onward flights read failed: ${error.message}`);
     out.push(...(data as F[]));
@@ -49,6 +54,7 @@ async function candidates<F extends ConnFlight>(
       .eq("destination_icao", f.origin_icao)
       .gte("scheduled_in", iso(leaving - PAIR_WINDOW_MS))
       .lt("scheduled_in", iso(leaving))
+      .is("owner_id", null)
       .limit(MAX_CANDIDATES);
     if (error) {
       throw new Error(`inbound flights read failed: ${error.message}`);
@@ -100,6 +106,7 @@ export async function connectionsOf<F extends ConnFlight>(
   db: SupabaseClient,
   flight: F,
 ): Promise<FoundConnection<F>[]> {
+  if (isPrivateFlight(flight)) return [];
   const around = await candidates(db, flight);
   if (around.length === 0) return [];
   const byId = new Map([flight, ...around].map((f) => [f.id, f] as const));

@@ -37,7 +37,8 @@ Work in this order. A lower line waits until the line above is done or blocked o
 5. **Owner additions (2026-10-31)**: a Friends tab between My Flights and Passport; import from Flighty (its CSV export), from the calendar and from shared confirmation emails; ideas from the Soar comparison.
 6. **Owner additions (2026-11-08)**: the 40 features listed in [Feature ideas (2026-11-08)](#feature-ideas-2026-11-08) below.
 7. **Web version (owner addition, 2026-11-08)**: a public web app that matches the iPad and Mac layout (globe across the window, the tab's screen in a panel on the left, a flight opening in that panel), on the same Supabase backend and accounts. Built with Vite, React and shadcn/ui. Same principles as the apps: no analytics, no tracking, no fakes in production, and no deploy without the owner's yes.
-8. **After launch**: P2 and P3 items from [docs/audits/2026-10-30-flighty-pro-audit.md](docs/audits/2026-10-30-flighty-pro-audit.md) and [docs/audits/2026-10-30-soar-diff.md](docs/audits/2026-10-30-soar-diff.md).
+8. **Private flights (owner addition, 2026-12-25)**: a traveller can follow and keep a private flight they are on. It is visible to them alone. It comes after the release blockers and does not delay them. See [the design](docs/superpowers/specs/2026-12-25-private-jet-own-flight-design.md).
+9. **After launch**: P2 and P3 items from [docs/audits/2026-10-30-flighty-pro-audit.md](docs/audits/2026-10-30-flighty-pro-audit.md) and [docs/audits/2026-10-30-soar-diff.md](docs/audits/2026-10-30-soar-diff.md).
 
 ## Feature ideas (2026-11-08)
 

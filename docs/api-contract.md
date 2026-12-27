@@ -5,7 +5,8 @@ Base URL: `<project>/functions/v1/<name>`. Every endpoint except `aeroapi-webhoo
 `unauthorized` (401), `invalid_request` (400/405), `not_found` (404), `rate_limited` (429),
 `plan_limit` (403), `out_of_window` (400, a `flight-lookup` date outside 10 days back and 2 ahead),
 `provider_unavailable` (503 or 500 for internal errors, also when the daily AeroAPI budget is spent),
-`invalid_transaction` (400, an App Store JWS that fails verification) and `purchase_owned_elsewhere` (409).
+`invalid_transaction` (400, an App Store JWS that fails verification), `purchase_owned_elsewhere` (409), and
+`duplicate_flight` (409) and `monthly_limit` (429) from `private-flight`.
 The app maps each code to an `APIError` case (`APIError(code:)`); an unknown code becomes
 `providerUnavailable`.
 
@@ -126,6 +127,7 @@ No row means every category is on, so the app writes the row the first time some
 | `flight-lookup` | POST | `{ ident }` or `{ origin, destination }`, plus `date` | `{ flights: [Flight] }` (below) |
 | `mapkit-token` | GET | none (user JWT) | `{ token, expiresAt }` (below) |
 | `flight-position` | POST | `{ flightId }` | `{ flight: Flight }` (below) |
+| `private-flight` | POST, PATCH | POST `{ registration, origin, destination, departure, arrival?, aircraftType? }`; PATCH the same with `flightId`; POST `{ flightId, action, at?, airport? }` | `{ flight: Flight }`, with `created` on creation (below) |
 | `follow-flight` | POST, DELETE | `{ flightId, notify? }` (DELETE: `{ flightId }`) | `{ ok: true }` |
 | `register-push-token` | POST | `{ token, kind, flightId?, platform }` | `{ ok: true }` |
 | `appstore-sync` | POST | `{ signedTransactions: [JWS] }` (0 to 20) | `{ plan, expiresAt }` (below) |
@@ -198,6 +200,48 @@ fetches the live position from the provider and stores it in `position_*` (the a
 carry it). Other calls answer the stored row. Provider trouble answers the stored row too. The app
 calls it while a flight's detail is open and draws the plane when `position_lat`, `position_lon` and
 `position_at` are present.
+
+## private-flight
+
+The traveller's own private flight. The row in `flights` has an `owner_id`, its `ident` is the registration
+and its `operator` is null. Only the owner can read or change it: an airline flight, someone else's private
+flight and an unknown id all answer the same `404 not_found`. 60 calls per hour per user. Every answer is
+200 with `{ flight }`, the `flights` row. Removing a private flight is `DELETE /follow-flight`.
+
+**Create:** `POST { registration, origin, destination, departure, arrival?, aircraftType? }` creates and
+follows the flight, and answers `{ flight, created }`. `created` is `false` when the traveller already has
+that registration within 2 hours of that departure: `flight` is then the existing one, unchanged.
+
+| Field | Rule |
+| --- | --- |
+| `registration` | 2 to 10 letters, digits or hyphens, stored in capitals. `FHTYM` becomes `F-HTYM` (one letter of F, G, D, C or I, then four letters) |
+| `origin`, `destination` | IATA or ICAO codes from `airports`, different |
+| `departure` | ISO 8601 with its zone, from 12 hours ago to 30 days ahead |
+| `arrival` | the same format, after `departure` and at most 24 hours later, stored in `scheduled_in`. Without it `scheduled_in` is null and `estimated_in` is the departure plus the distance at 750 km/h plus 20 minutes |
+| `aircraftType` | an ICAO type from `aircraft_types` |
+
+**Edit:** `PATCH { flightId, ...the same fields }`, until take-off. It replaces every field, so an optional
+field left out is cleared. Another registration clears the position, restarts tracking and counts as one of
+the 10 private flights in 30 days; other edits are free. A refused edit changes and counts nothing.
+
+**Actions:** `POST { flightId, action, at?, airport? }`. `at` is the time of a take-off or landing, now when
+left out, and at most 12 hours before the planned departure. A time the traveller gives makes no `flight_events` row and no push.
+
+| `action` | Effect | Allowed |
+| --- | --- | --- |
+| `took_off` | `actual_off`, status `en_route`; replaces a time that was seen | until the flight is landed or canceled |
+| `landed` | `actual_on`, status `landed`; `airport` (IATA or ICAO) changes the destination. `actual_off` stays null when no take-off is known | unless canceled; again to correct it |
+| `canceled` | status `canceled` | before take-off |
+
+- `400 invalid_request`: a bad field, an unknown action, `at` in the future (one minute of clock difference
+  is accepted) or over 12 hours before the planned departure, or a landing before the take-off.
+- `400 out_of_window`: a departure outside the window.
+- `403 plan_limit`: the free plan's three follows are used.
+- `409 invalid_request`: too late for this change, the flight has left or is over.
+- `409 duplicate_flight`: the edit would make it the same as another unfinished flight of the traveller (same
+  registration, departure within 2 hours).
+- `429 rate_limited`: over 60 calls in an hour.
+- `429 monthly_limit`: 10 private flights in the last 30 days (created, or moved to another registration).
 
 ## Flight event payload
 

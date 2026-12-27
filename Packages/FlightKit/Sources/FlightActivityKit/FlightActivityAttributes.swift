@@ -23,14 +23,18 @@ public struct FlightActivityAttributes: Codable, Hashable, Sendable {
     /// IANA identifiers; nil shows the device's zone.
     public var originTimeZone: String?
     public var destinationTimeZone: String?
+    /// True for a private flight: `ident` is its registration, and it has no airline, no gate and no published
+    /// schedule. nil for an airline flight, and on an activity an older version started.
+    public var isPrivate: Bool?
 
     public init(flightId: UUID, ownerId: UUID? = nil, ident: String, originIata: String, destinationIata: String,
                 scheduledOut: Date? = nil, scheduledIn: Date? = nil,
-                originTimeZone: String? = nil, destinationTimeZone: String? = nil) {
+                originTimeZone: String? = nil, destinationTimeZone: String? = nil, isPrivate: Bool? = nil) {
         self.flightId = flightId; self.ownerId = ownerId; self.ident = ident
         self.originIata = originIata; self.destinationIata = destinationIata
         self.scheduledOut = scheduledOut; self.scheduledIn = scheduledIn
         self.originTimeZone = originTimeZone; self.destinationTimeZone = destinationTimeZone
+        self.isPrivate = isPrivate
     }
 
     /// What changes during the flight. The keys and value formats are the backend's `content-state`
@@ -42,6 +46,9 @@ public struct FlightActivityAttributes: Codable, Hashable, Sendable {
     /// change, so the card can flash it), `belt` (the baggage belt once down) and `phaseStartedAt` (ISO
     /// 8601, when the current phase began: take-off in the air, touchdown once down). An older state
     /// without them decodes with nil.
+    ///
+    /// Two more keys are for a private flight alone, and absent when unknown: `actualOff` and `actualOn` (ISO
+    /// 8601), its take-off and landing. The app writes them; the backend does not send them yet.
     ///
     /// ActivityKit decodes a pushed state with its own decoder, whose date strategy is not ISO 8601, so
     /// the dates are read and written as strings here. The app's own updates encode the same strings, so
@@ -61,21 +68,26 @@ public struct FlightActivityAttributes: Codable, Hashable, Sendable {
         public var belt: String?
         /// When the current phase began: take-off in the air, touchdown once down.
         public var phaseStartedAt: Date?
+        /// A private flight's take-off and landing, seen or typed: nobody here knows which.
+        public var actualOff: Date?
+        public var actualOn: Date?
 
         public init(status: FlightStatus, gateOrigin: String? = nil, gateDestination: String? = nil,
                     estimatedOut: Date? = nil, estimatedIn: Date? = nil, progress: Double = 0,
                     boardingAt: Date? = nil, gateChangedFrom: String? = nil, belt: String? = nil,
-                    phaseStartedAt: Date? = nil) {
+                    phaseStartedAt: Date? = nil, actualOff: Date? = nil, actualOn: Date? = nil) {
             self.status = status; self.gateOrigin = gateOrigin; self.gateDestination = gateDestination
             self.estimatedOut = estimatedOut; self.estimatedIn = estimatedIn
             self.progress = Self.clamp(progress)
             self.boardingAt = boardingAt; self.gateChangedFrom = gateChangedFrom; self.belt = belt
             self.phaseStartedAt = phaseStartedAt
+            self.actualOff = actualOff; self.actualOn = actualOn
         }
 
         enum CodingKeys: String, CodingKey {
             case status, gateOrigin, gateDestination, estimatedOut, estimatedIn, progress
             case boardingAt, gateChangedFrom, belt, phaseStartedAt
+            case actualOff, actualOn
         }
 
         /// Never fails on a value it does not know: an unknown or missing status is `.unknown`, an
@@ -93,9 +105,11 @@ public struct FlightActivityAttributes: Codable, Hashable, Sendable {
             gateChangedFrom = try? c.decodeIfPresent(String.self, forKey: .gateChangedFrom)
             belt = try? c.decodeIfPresent(String.self, forKey: .belt)
             phaseStartedAt = Self.date(c, .phaseStartedAt)
+            actualOff = Self.date(c, .actualOff)
+            actualOn = Self.date(c, .actualOn)
         }
 
-        /// Every key is written, null included, as the backend sends them.
+        /// Every key the backend sends is written, null included; the runway times only when there are some.
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(status.rawValue, forKey: .status)
@@ -108,6 +122,8 @@ public struct FlightActivityAttributes: Codable, Hashable, Sendable {
             try c.encode(gateChangedFrom, forKey: .gateChangedFrom)
             try c.encode(belt, forKey: .belt)
             try c.encode(phaseStartedAt.map(ISODate.string), forKey: .phaseStartedAt)
+            try c.encodeIfPresent(actualOff.map(ISODate.string), forKey: .actualOff)
+            try c.encodeIfPresent(actualOn.map(ISODate.string), forKey: .actualOn)
         }
 
         private static func date(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Date? {
@@ -159,6 +175,7 @@ public struct FlightActivityAttributes: Codable, Hashable, Sendable {
                 && abs(progress - other.progress) < 0.01
                 && near(boardingAt, other.boardingAt) && gateChangedFrom == other.gateChangedFrom
                 && belt == other.belt && near(phaseStartedAt, other.phaseStartedAt)
+                && near(actualOff, other.actualOff) && near(actualOn, other.actualOn)
         }
     }
 }

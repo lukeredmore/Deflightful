@@ -38,8 +38,8 @@ public enum CalendarEventBuilder {
     ///   - details: what the traveller noted (seat, booking code); nil when unknown.
     public static func draft(for flight: Flight, origin: Airport?, destination: Airport?, details: FollowDetails?,
                              clock: TimeStyle = .h24) -> CalendarEventDraft? {
-        guard let start = flight.actualOut ?? flight.estimatedOut ?? flight.scheduledOut else { return nil }
-        var end = flight.actualIn ?? flight.estimatedIn ?? flight.scheduledIn ?? flight.actualOn ?? flight.estimatedOn
+        guard let start = DetailFacts.bestOut(flight) else { return nil }
+        var end = DetailFacts.bestIn(flight) ?? flight.actualOn ?? flight.estimatedOn
             ?? flight.scheduledOn ?? start.addingTimeInterval(fallbackLength)
         if end <= start { end = start.addingTimeInterval(fallbackLength) }
         let originTz = origin?.timeZone ?? .gmt
@@ -54,6 +54,10 @@ public enum CalendarEventBuilder {
     /// "AF 84 Paris to San Francisco", led by "Canceled: " or "Diverted: " when the flight is.
     static func title(_ f: Flight, origin: Airport?, destination: Airport?) -> String {
         let from = city(origin) ?? f.originCode, to = city(destination) ?? f.destinationCode
+        if f.isPrivate {
+            let base = "\(f.displayIdent) " + Format.words("\(from) to \(to)")
+            return f.status == .canceled ? Format.words("Canceled: \(base)") : base
+        }
         let base = "\(Format.ident(f.ident)) \(from) to \(to)"
         switch f.status {
         case .canceled: return "Canceled: \(base)"
@@ -76,6 +80,7 @@ public enum CalendarEventBuilder {
     ///     Kept up to date by Soma Flight.
     static func notes(_ f: Flight, origin: Airport?, destination: Airport?, details: FollowDetails?,
                       start: Date, end: Date, clock: TimeStyle) -> String {
+        if f.isPrivate { return privateNotes(f, origin: origin, destination: destination, start: start, end: end, clock: clock) }
         var lines: [String] = []
         if f.status == .canceled { lines.append("This flight is canceled.") }
         if f.status == .diverted { lines.append("This flight was diverted.") }
@@ -88,6 +93,29 @@ public enum CalendarEventBuilder {
         if let code = details?.bookingCode, !code.isEmpty { booking.append("Booking code \(code).") }
         if !booking.isEmpty { lines.append(booking.joined(separator: " ")) }
         lines.append("Kept up to date by Soma Flight.")
+        return lines.joined(separator: "\n")
+    }
+
+    /// A private flight's lines: no terminal, gate nor booking. A runway time may come from a receiver, so it says
+    /// "around"; an arrival nobody planned says "estimated", and none at all is left out.
+    private static func privateNotes(_ f: Flight, origin: Airport?, destination: Airport?, start: Date, end: Date,
+                                     clock: TimeStyle) -> String {
+        func at(_ date: Date, _ airport: Airport?) -> String {
+            let time = Format.clock(date, airport?.timeZone ?? .gmt, clock)
+            return city(airport).map { Format.words("\(time) \($0) time") } ?? "\(time) UTC"
+        }
+        let from = f.originCode, to = f.destinationCode, out = at(start, origin), inn = at(end, destination)
+        var lines: [String] = []
+        if f.status == .canceled { lines.append(UIText.localized("This flight is canceled.")) }
+        lines.append(f.actualOff == nil ? Format.words("Departs \(from) at \(out).") : Format.words("Left \(from) around \(out)."))
+        if f.actualOn != nil {
+            lines.append(Format.words("Landed at \(to) around \(inn)."))
+        } else if PrivateFlightPage.isArrivalEstimated(f) {
+            lines.append(Format.words("Arrives \(to) at \(inn), estimated."))
+        } else if f.scheduledIn != nil {
+            lines.append(Format.words("Arrives \(to) at \(inn)."))
+        }
+        lines.append(UIText.localized("Kept up to date by Soma Flight."))
         return lines.joined(separator: "\n")
     }
 

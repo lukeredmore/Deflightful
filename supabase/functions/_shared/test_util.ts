@@ -100,6 +100,35 @@ export async function makeUser(
   return id;
 }
 
+/** A private flight of `userId`, made and followed as the app does, with `over` laid on its flights row. */
+export async function insertPrivateFlight(
+  db: SupabaseClient,
+  userId: string,
+  over: Record<string, unknown> = {},
+): Promise<{ id: string }> {
+  const out = Date.now() + 24 * 3_600_000;
+  const { data, error } = await db.rpc("create_private_flight", {
+    p_user: userId,
+    p_registration: `T-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+    p_origin: "LFPG",
+    p_destination: "KSFO",
+    p_out: new Date(out).toISOString(),
+    p_in: new Date(out + 11 * 3_600_000).toISOString(),
+    p_in_estimated: false,
+    p_type: "GLF6",
+    p_state: "waiting",
+  });
+  if (error) throw error;
+  if (data.result !== "ok") throw new Error(`private flight: ${data.result}`);
+  const id = data.flight_id as string;
+  made.flightIds.push(id);
+  if (Object.keys(over).length) {
+    const r = await db.from("flights").update(over).eq("id", id);
+    if (r.error) throw r.error;
+  }
+  return { id };
+}
+
 /** Deletes tracked rows: flights (cascades user_flights), route cache, rate events, profiles, users. */
 export async function cleanup(db: SupabaseClient): Promise<void> {
   const users = made.users.splice(0);

@@ -38,7 +38,8 @@ enum PlannedFlight {
 
     static func matches(_ u: UpcomingFlight, _ f: Flight, reference: ReferenceData,
                         airport: (String) -> Airport?) -> Bool {
-        followKey(f, reference: reference, airport: airport) == FlightImportPlan.followKey(u.ident, u.day, reference: reference)
+        // A registration can read as a flight number ("N12345"): a private flight is never a planned one.
+        !f.isPrivate && followKey(f, reference: reference, airport: airport) == FlightImportPlan.followKey(u.ident, u.day, reference: reference)
     }
 
     /// The word under the unit when there is a figure above it.

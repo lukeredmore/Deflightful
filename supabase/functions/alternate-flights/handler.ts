@@ -110,7 +110,7 @@ export async function overlay(
     .select(
       "provider_id, status, estimated_out, estimated_in, actual_out, actual_in",
     )
-    .in("provider_id", ids);
+    .in("provider_id", ids).is("owner_id", null);
   if (error) {
     console.error(`tracked flights read failed: ${error.message}`);
     return rows;

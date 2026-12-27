@@ -1,3 +1,4 @@
+import FlightImportKit
 import Foundation
 import Synchronization
 import Testing
@@ -65,6 +66,20 @@ private func date(_ s: String) -> Date { try! Date(s, strategy: .iso8601) }
         var short = f
         short.scheduledIn = f.scheduledOut!.addingTimeInterval(2 * 3600)
         #expect(MyFlightRow.marker(short, origin: sfo, destination: sfo) == nil)
+    }
+
+    /// A registration is read whole, and is no airline's flight number.
+    @Test func addingAPrivateFlightNamesItsRegistration() async throws {
+        let home = HomeModel(env: try await AppEnvironment.fake())
+        let out = Date.now.addingTimeInterval(3 * 86_400)
+        let f = Flight(providerId: "private:1", ident: "N12345", originIcao: "KSFO", destinationIcao: "KTEB",
+                       scheduledOut: out, ownerId: UUID())
+        let zone = try #require(home.env.lookup("KSFO")).timeZone
+        let planned = UpcomingFlight(ident: "N12345", day: LocalDay(out, in: zone))
+        home.followLater.add([planned])
+        await home.didFollow(f)
+        #expect(home.toast == "Added N12345")
+        #expect(home.followLater.items.map(\.id) == [planned.id])
     }
 
     @Test func toastClearsAfterThreeSeconds() async throws {

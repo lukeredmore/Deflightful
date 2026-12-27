@@ -5,6 +5,8 @@ export type ErrorCode =
   | "not_found"
   | "rate_limited"
   | "plan_limit"
+  | "monthly_limit"
+  | "duplicate_flight"
   | "unauthorized"
   | "invalid_request"
   | "out_of_window"

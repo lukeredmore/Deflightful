@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import { hashToken, newToken } from "../_shared/share.ts";
 import {
+  insertPrivateFlight,
   loadIndexHandler,
   makeUser,
   test,
@@ -206,3 +207,27 @@ Deno.test("the preview image renders a real PNG of the route", async () => {
   const view = new DataView(png.buffer, png.byteOffset);
   assertEquals([view.getUint32(16), view.getUint32(20)], [OG_WIDTH, OG_HEIGHT]);
 });
+
+test(
+  db,
+  "a share forced onto a private flight opens nothing, like an unknown token",
+  async () => {
+    const user = await makeUser(db);
+    const { id } = await insertPrivateFlight(db, user, { status: "en_route" });
+    const token = newToken();
+    const s = await db.from("flight_shares").insert({
+      token_hash: await hashToken(token),
+      flight_id: id,
+      user_id: user,
+      created_at: "2026-11-03T08:00:00Z",
+    });
+    if (s.error) throw s.error;
+    for (const suffix of ["", "/og.png"]) {
+      const res = await get(token + suffix);
+      const unknown = await get(newToken() + suffix);
+      assertEquals([res.status, unknown.status], [404, 404]);
+      assertEquals([...res.headers], [...unknown.headers]);
+      assertEquals(await res.text(), await unknown.text());
+    }
+  },
+);

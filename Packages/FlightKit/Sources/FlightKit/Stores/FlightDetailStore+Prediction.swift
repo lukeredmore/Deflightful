@@ -8,14 +8,14 @@ extension FlightDetailStore {
     /// and the flight number's record); nil when the signals are weak, the flight left or ended, or the
     /// airline's estimate already shows it. A Passport flight has none.
     public func delayPrediction(now: Date) -> DelayPrediction? {
-        guard !isArchived, let f = flight else { return nil }
+        guard !isArchived, let f = flight, !f.isPrivate else { return nil }
         return Predictions.delay(f, inbound: inbound, forecast: forecast, originStats: originStats,
                                  originWeather: originWeather, destinationWeather: destinationWeather, now: now)
     }
 
     /// The likely departure gate, concourse or terminal; nil as soon as the real gate is known.
     public var gatePrediction: GatePrediction? {
-        guard !isArchived, let f = flight else { return nil }
+        guard !isArchived, let f = flight, !f.isPrivate else { return nil }
         return Predictions.gate(f, history: gateHistory)
     }
 

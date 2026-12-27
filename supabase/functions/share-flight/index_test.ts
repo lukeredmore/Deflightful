@@ -2,6 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { hashToken, TOKEN_RE } from "../_shared/share.ts";
 import {
   fakeVerifier,
+  insertPrivateFlight,
   loadIndexHandler,
   makeUser,
   test,
@@ -271,3 +272,25 @@ test(db, "index.ts starts and answers", async () => {
   assertEquals(res.status, 401);
   await res.body?.cancel();
 });
+
+test(
+  db,
+  "a private flight cannot be shared: unknown to everyone, its owner included",
+  async () => {
+    const a = await makeUser(db), b = await makeUser(db);
+    const { id } = await insertPrivateFlight(db, a);
+    const unknown = await call(b, "POST", {
+      body: { flight_id: crypto.randomUUID() },
+    });
+    assertEquals(unknown.status, 404);
+    const text = await unknown.text();
+    for (const user of [a, b]) {
+      const res = await call(user, "POST", { body: { flight_id: id } });
+      assertEquals(res.status, 404);
+      assertEquals(await res.text(), text);
+    }
+    const shares = await db.from("flight_shares").select("id")
+      .eq("flight_id", id);
+    assertEquals(shares.data, []);
+  },
+);

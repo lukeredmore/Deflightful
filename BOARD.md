@@ -1,5 +1,5 @@
 # Board
-<!-- board v1 prefix:FL next:50 -->
+<!-- board v1 prefix:FL next:56 -->
 
 ## Roadmap
 
@@ -34,6 +34,8 @@
   Reste : Audit relancé le 2026-12-24 : les 4 tests vont au bout et échouent encore (sombre 73 alertes, clair 111, grand texte 8, français 26). Corrigés et vus à l'écran (bff9e81d) : 17 lignes françaises manquantes, durée du vol à 4,67:1, « Cancel » de la recherche à 4,86:1, « Kilometers » sur une ligne en grand texte (l'audit le signale encore, le mot s'affiche en entier). Fausses alertes vérifiées : avatar, textes sous la barre d'onglets, éléments hors écran, bande de balayage. Reste : « Added » à 3,83:1 (bouton inactif), décider si le test ignore les fausses alertes, étiquettes VoiceOver du rapport de retard encore en anglais sur un iPhone français, script check-strings qui ne voit pas %@ mis pour %lld.
 - FL-42 P2 Couche météo des précipitations sur le globe (à la place de la 3D) `since:2026-12-22`
   Reste : Poussée et installée sur l'iPhone 18 Pro Max de Quentin (version 202612222107). Reste : fluidité du globe avec la pluie sur ce téléphone, vue iPad et Duo, message en cas d'échec réseau. Pas de bouton sur Mac ni sur le web. Source : Environment Canada (prévision mondiale, sans clé, usage commercial permis). RainViewer écarté (usage personnel seulement). Mention Environment Canada vérifiée le 2026-12-23, lien vers la licence ajouté. Tour de contrôle dans sa propre bulle (ce98accc).
+- FL-50 P2 Jets privés : suivi par immatriculation, spec à partir de mon propre vol `since:2026-12-25`
+  Reste : Point de contrôle A atteint (tâches 1 à 9 et 7b, commit e7801475, rien poussé ni déployé) : ajout, page, heures saisies, Passport, widgets. Reste : accord de Quentin pour la partie B (suivi en direct, tâches 10 à 14), essai sur iPhone réel, déploiement serveur, accord écrit adsb.lol. Reste : prouver que les défauts de la tâche 8 sont fermés (retard moyen des compagnies encore affiché, heure captée sans vers).
 
 ## Blocked
 - FL-7 P1 Clé APNs et mise en prod des notifications
@@ -81,6 +83,10 @@
 - FL-47 P3 Nom de ville des aéroports partout (Milan au lieu de Ferno), comme dans la recherche
 
 ## Done
+- FL-55 P2 Pages retards et avions : textes restés en anglais en français `since:2026-12-26` `done:2026-12-26`
+- FL-54 P2 Page retards et page avions : statistiques utiles en plus `since:2026-12-26` `done:2026-12-26`
+- FL-53 P2 Cartes du Passport : seulement les chiffres principaux `since:2026-12-26` `done:2026-12-26`
+- FL-52 P2 Cartes du Passport : deux lignes au plus `since:2026-12-26` `done:2026-12-26`
 - FL-49 P2 Cartes du Passport plus fournies (passeport, retards, avion) `since:2026-12-25` `done:2026-12-25`
 - FL-33 P0 Correctifs P0 S1, S2, B2 (suppression Passeport, Annuler après arrière-plan, objectif de statut) `since:2026-12-11` `done:2026-12-23`
 - FL-45 P2 Tests Swift qui expirent sous charge du simulateur `since:2026-12-22` `done:2026-12-23`

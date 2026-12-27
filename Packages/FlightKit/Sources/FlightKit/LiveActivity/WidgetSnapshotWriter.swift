@@ -19,14 +19,22 @@ public extension WidgetSnapshot {
 
 public extension WidgetFlight {
     /// `flight` as the widgets draw it. Best times are actual, else estimated, else scheduled, as on the
-    /// flight sheet; the delays are the sheet's offsets, rounded to the minute.
+    /// flight sheet; the delays are the sheet's offsets, rounded to the minute. A private flight has no airline, no
+    /// gate and no delay, and its actual times are the runway's.
     static func from(_ flight: Flight, lookup: (String) -> Airport?, now: Date = .now) -> Self {
         func end(_ icao: String, _ iata: String?) -> WidgetAirport {
             let airport = lookup(icao)
             return WidgetAirport(code: iata ?? airport?.iata ?? icao, city: airport?.city, timeZone: airport?.tz)
         }
-        let bestOut = flight.actualOut ?? flight.estimatedOut ?? flight.scheduledOut
-        let bestIn = flight.actualIn ?? flight.estimatedIn ?? flight.scheduledIn
+        let bestOut = DetailFacts.bestOut(flight), bestIn = DetailFacts.bestIn(flight)
+        if flight.isPrivate {
+            return WidgetFlight(
+                id: flight.id, ident: flight.ident,
+                origin: end(flight.originIcao, flight.originIata), destination: end(flight.destinationIcao, flight.destinationIata),
+                scheduledOut: flight.scheduledOut, scheduledIn: flight.scheduledIn, bestOut: bestOut, bestIn: bestIn,
+                status: flight.status, progress: FlightActivityAttributes.ContentState.progress(of: flight, at: now),
+                isPrivate: true, actualOff: flight.actualOff, actualOn: flight.actualOn)
+        }
         return WidgetFlight(
             id: flight.id, ident: flight.ident, airlineIcao: flight.operator ?? Self.icaoDesignator(flight.ident),
             origin: end(flight.originIcao, flight.originIata),

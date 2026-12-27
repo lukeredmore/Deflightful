@@ -119,7 +119,7 @@ struct NextFlightCornerView: View {
                     .font(.system(size: 18, weight: .semibold).monospacedDigit())
                     .minimumScaleFactor(0.6)
                     .widgetAccentable()
-                    .widgetLabel("\(display.ident) · \(display.headlineTime)")
+                    .widgetLabel(display.cornerText)
             }
         }
         .accessibilityElement(children: .ignore)

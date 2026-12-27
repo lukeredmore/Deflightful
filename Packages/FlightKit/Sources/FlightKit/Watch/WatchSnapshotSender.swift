@@ -10,7 +10,8 @@ public extension WatchSnapshot {
         let widgets = WidgetSnapshot.from(flights, lookup: lookup, now: now)
         let byID = Dictionary(flights.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let extras = widgets.flights.compactMap { f -> WatchFlightExtras? in
-            guard let flight = byID[f.id] else { return nil }
+            // A private flight has neither belt nor boarding pass.
+            guard let flight = byID[f.id], !flight.isPrivate else { return nil }
             let pass = passes[f.id]
             return WatchFlightExtras(id: f.id, baggageBelt: flight.baggageBelt, seat: pass?.seat,
                                      pass: pass.flatMap(WatchPass.init(pass:)))

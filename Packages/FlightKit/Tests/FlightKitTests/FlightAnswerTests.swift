@@ -38,4 +38,33 @@ import Testing
         #expect(FlightLink.searchQuery(from: FlightLink.url(for: UUID())) == nil)
         #expect(FlightLink.flightID(from: url) == nil)
     }
+
+    // MARK: Private flight
+
+    /// N628TS, Paris 14:00 to London, planned to land at 14:10 London time.
+    static let out = ISO8601DateFormatter().date(from: "2026-12-25T13:00:00Z")!
+    static func jet(_ status: FlightStatus = .scheduled, off: Double? = nil, on: Double? = nil, estimated: Bool = false) -> WidgetFlight {
+        let inn = out.addingTimeInterval(70 * 60)
+        let left = off.map { out.addingTimeInterval($0 * 60) }, down = on.map { out.addingTimeInterval($0 * 60) }
+        return WidgetFlight(id: UUID(), ident: "N628TS", origin: WidgetAirport(code: "LBG", city: "Paris", timeZone: "Europe/Paris"),
+                            destination: WidgetAirport(code: "FAB", city: "London", timeZone: "Europe/London"),
+                            scheduledOut: out, scheduledIn: estimated ? nil : inn, bestOut: left ?? out, bestIn: down ?? inn,
+                            status: status, isPrivate: true, actualOff: left, actualOn: down)
+    }
+
+    static func say(_ f: WidgetFlight, at minutes: Double) -> String {
+        FlightAnswer.sentence(f, at: out.addingTimeInterval(minutes * 60), twelveHour: false)
+    }
+
+    @Test func aPrivateFlightIsNeverLateNorAtAGate() {
+        #expect(Self.say(Self.jet(), at: -60) == "N628TS to London departs at 14:00.")
+        #expect(Self.say(Self.jet(), at: 30) == "N628TS to London was planned for 14:00.")
+        #expect(Self.say(Self.jet(.enRoute, off: 5), at: 20) == "N628TS to London is in the air and should land at 14:10.")
+        #expect(Self.say(Self.jet(.enRoute, off: 5, estimated: true), at: 20)
+                == "N628TS to London is in the air, with an estimated arrival at 14:10.")
+        #expect(Self.say(Self.jet(.enRoute, off: 5), at: 90) == "N628TS to London is in the air.")
+        #expect(Self.say(Self.jet(.landed, off: 5, on: 80), at: 90) == "N628TS landed in London around 14:20.")
+        #expect(Self.say(Self.jet(.landed), at: 90) == "N628TS landed in London.")
+        #expect(Self.say(Self.jet(.canceled), at: 0) == "N628TS to London is canceled.")
+    }
 }

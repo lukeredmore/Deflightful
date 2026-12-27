@@ -41,7 +41,7 @@ struct FlightLiveActivity: Widget {
             }
             // A tap on the island (compact, minimal or expanded) opens this flight too.
             .widgetURL(FlightLink.url(for: context.attributes.flightId))
-            .keylineTint(display.phase == .landed ? ActivityPalette.onTime : ActivityPalette.color(display.level))
+            .keylineTint(display.keylineColor)
         }
     }
 }

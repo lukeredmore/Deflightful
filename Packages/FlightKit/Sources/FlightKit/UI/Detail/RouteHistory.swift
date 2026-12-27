@@ -30,9 +30,8 @@ struct RouteHistory: Equatable, Sendable {
     }
 
     private static func isSameFlight(_ p: PastFlight, _ f: Flight?) -> Bool {
-        guard let f, p.ident.uppercased() == f.ident.uppercased(),
-              let out = f.scheduledOut ?? f.estimatedOut ?? f.actualOut else { return false }
-        return abs(p.date.timeIntervalSince(out)) < 86_400
+        guard let f else { return false }
+        return LandedFlights.isArchivedRow(p, of: f, at: f.scheduledOut ?? f.estimatedOut ?? f.actualOut)
     }
 
     /// "SFO → CDG", in the direction of the flight on screen.
@@ -99,13 +98,17 @@ struct RouteHistoryCard: View {
         let airline = p.airline.flatMap { reference.airline($0) } ?? reference.airline(ident: p.ident)
         let tz = p.originTz.flatMap(TimeZone.init(identifier:)) ?? .gmt
         return HStack(alignment: .center, spacing: 14) {
-            AirlineLogo(airline: airline, code: airline?.id ?? TravelFacts.airlineCode(ident: p.ident), size: 40,
-                        decorative: true)
+            if p.isPrivate {
+                PrivateFlightMark(size: 40, decorative: true)
+            } else {
+                AirlineLogo(airline: airline, code: airline?.id ?? TravelFacts.airlineCode(ident: p.ident), size: 40,
+                            decorative: true)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(ScreenFormat.day(p.date, tz)).scaledFont(20, weight: .semibold)
                     Spacer(minLength: 8)
-                    Text(Format.ident(p.ident)).scaledFont(20, weight: .semibold)
+                    Text(ui: Format.ident(p)).scaledFont(20, weight: .semibold)
                 }
                 .foregroundStyle(Theme.primary)
                 HStack(alignment: .firstTextBaseline) {

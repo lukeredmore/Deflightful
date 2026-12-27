@@ -20,6 +20,7 @@ import {
   shareExpiresAt,
   shareUrl,
 } from "../_shared/share.ts";
+import { isPrivateFlight } from "../_shared/visible_flight.ts";
 
 /** Creating, checking and stopping together: generous for a person, tight for a script. */
 export const SHARE_MAX_PER_HOUR = 60;
@@ -63,10 +64,14 @@ async function holds(
   return (past.data ?? []).length > 0;
 }
 
+/** The flight's times. A private flight is never shared, so it answers as unknown, to its owner too. */
 async function times(db: SupabaseClient, id: string): Promise<FlightTimes> {
-  const f = await db.from("flights").select(TIMES).eq("id", id).maybeSingle();
+  const f = await db.from("flights").select(`owner_id, ${TIMES}`).eq("id", id)
+    .maybeSingle();
   if (f.error) throw new Error(`flight read failed: ${f.error.message}`);
-  if (!f.data) throw new ApiError("not_found", 404, "Unknown flight");
+  if (!f.data || isPrivateFlight(f.data)) {
+    throw new ApiError("not_found", 404, "Unknown flight");
+  }
   return f.data as FlightTimes;
 }
 

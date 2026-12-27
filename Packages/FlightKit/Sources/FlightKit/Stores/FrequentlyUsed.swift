@@ -40,16 +40,15 @@ public enum FrequentlyUsed {
 
         let flown = past.filter { $0.status != .canceled }
         for f in flown {
-            let airline = f.airline.flatMap { reference.airline($0) } ?? reference.airline(ident: f.ident)
+            let airline = f.isPrivate ? nil : f.airline.flatMap { reference.airline($0) } ?? reference.airline(ident: f.ident)
             count(airline: airline, airportCodes: [f.originIcao, f.destinationIcao], at: f.date)
         }
         for f in followed where f.status != .canceled {
             let date = f.scheduledOut ?? f.estimatedOut ?? f.actualOut ?? f.scheduledIn ?? f.estimatedIn
-            let ident = f.ident.uppercased()
-            if let date, flown.contains(where: { $0.ident.uppercased() == ident && abs($0.date.timeIntervalSince(date)) < 86_400 }) {
+            if date != nil, flown.contains(where: { LandedFlights.isArchivedRow($0, of: f, at: date) }) {
                 continue
             }
-            let airline = f.operator.flatMap { reference.airline($0) } ?? reference.airline(ident: f.ident)
+            let airline = reference.airline(for: f)
             count(airline: airline, airportCodes: [f.originIcao, f.destinationIcao], at: date ?? .distantPast)
         }
 

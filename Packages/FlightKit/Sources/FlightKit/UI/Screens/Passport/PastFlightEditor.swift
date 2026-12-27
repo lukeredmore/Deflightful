@@ -449,24 +449,7 @@ struct PastFlightEditorSheet: View {
     }
 
     private func pill(icon: String?, text: String?, placeholder: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                if let icon {
-                    Image(systemName: icon).scaledFont(18, weight: .medium).foregroundStyle(Theme.secondary)
-                        .accessibilityHidden(true)
-                }
-                Text(text ?? placeholder)
-                    .scaledFont(20)
-                    .foregroundStyle(text == nil ? Theme.secondary.opacity(0.75) : Theme.primary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .scaledPadding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.pill))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .buttonStyle(.plain)
+        PickerPill(icon: icon, text: text, placeholder: placeholder, action: action)
     }
 
     private func heading(_ text: String) -> some View {
@@ -500,10 +483,41 @@ struct PastFlightEditorSheet: View {
     }
 }
 
+/// A field that opens a picker: what was picked (as written), or its placeholder in grey.
+struct PickerPill: View {
+    var icon: String?
+    var text: String?
+    var placeholder: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                if let icon {
+                    Image(systemName: icon).scaledFont(18, weight: .medium).foregroundStyle(Theme.secondary)
+                        .accessibilityHidden(true)
+                }
+                (text.map { Text(verbatim: $0) } ?? Text(ui: placeholder))
+                    .scaledFont(20)
+                    .foregroundStyle(text == nil ? Theme.secondary.opacity(0.75) : Theme.primary)
+                    .lineLimitUnlessLargeText(1)
+                Spacer(minLength: 0)
+            }
+            .scaledPadding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.pill))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// Picks an airport from the bundled list by code, city or name. A well-formed code the list does not
-/// know can be used as typed (the server fills what its own airport table knows).
+/// know can be used as typed (the server fills what its own airport table knows), unless `allowsUnlisted` is
+/// false: a private flight's times need the airport's zone.
 struct AirportPickerSheet: View {
     var title: String
+    var allowsUnlisted = true
     var onPick: (String) -> Void
     @State private var text = ""
     @Environment(\.dismiss) private var dismiss
@@ -515,7 +529,7 @@ struct AirportPickerSheet: View {
             ForEach(matches) { a in
                 PickerRow(title: "\(a.iata ?? a.id)  \(a.city)", subtitle: a.name) { onPick(a.id); dismiss() }
             }
-            if let typed, matches.isEmpty {
+            if let typed, allowsUnlisted, matches.isEmpty {
                 PickerRow(title: "Use \u{201C}\(typed)\u{201D}", subtitle: "Not in the app's airport list") {
                     onPick(typed); dismiss()
                 }
@@ -544,7 +558,7 @@ struct AirlinePickerSheet: View {
 }
 
 /// A search field over a list of rows, in its own navigation stack (a sheet over the editor).
-private struct PickerList<Rows: View>: View {
+struct PickerList<Rows: View>: View {
     var title: String
     var prompt: String
     @Binding var text: String
@@ -555,7 +569,7 @@ private struct PickerList<Rows: View>: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                TextField(prompt, text: $text)
+                TextField(text: $text, prompt: Text(ui: prompt)) { Text(ui: prompt) }
                     .scaledFont(17)
                     .textFieldStyle(.plain)
                     .autocorrectionDisabled()
@@ -568,7 +582,7 @@ private struct PickerList<Rows: View>: View {
                 ScrollView { LazyVStack(alignment: .leading, spacing: 0) { rows() } }
             }
             .background(Theme.background)
-            .navigationTitle(title)
+            .navigationTitle(Text(ui: title))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -581,7 +595,7 @@ private struct PickerList<Rows: View>: View {
     }
 }
 
-private struct PickerRow: View {
+struct PickerRow: View {
     var title: String
     var subtitle: String?
     var action: () -> Void

@@ -55,7 +55,8 @@ public final class ConnectionStore {
     /// new estimate. A failed read shows no connection.
     /// - Parameter flight: the sheet's flight, whose own airports a canceled flight's other flights need.
     public func run(flight: Flight? = nil) async {
-        guard let all = try? await flights.followed(), !Task.isCancelled else { return }
+        // A private flight has no gate, no check-in and no schedule to work a connection out from.
+        guard let all = try? await flights.followed().filter({ !$0.isPrivate }), !Task.isCancelled else { return }
         connections = ConnectionPairing.connections(for: id, in: all)
         var codes = Set(connections.flatMap { [$0.arriving.originIcao, $0.airport, $0.departing.destinationIcao] })
         if let flight { codes.formUnion([flight.originIcao, flight.destinationIcao]) }

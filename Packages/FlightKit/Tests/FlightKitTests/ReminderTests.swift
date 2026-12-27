@@ -34,6 +34,49 @@ import Testing
                scheduledIn: date("2026-11-04T01:30:00Z"), status: .scheduled)
     }
 
+    // MARK: Private flight
+
+    /// N628TS, Le Bourget 14:00 to San Francisco.
+    static func jet(estimated: Bool = false) -> Flight {
+        var f = af84(out: "2026-11-03T13:00:00Z")
+        f.ident = "N628TS"; f.registration = "N628TS"; f.providerId = "private:1"; f.ownerId = UUID()
+        f.gateOrigin = nil; f.terminalOrigin = nil
+        if estimated { f.estimatedIn = f.scheduledIn; f.scheduledIn = nil }
+        return f
+    }
+
+    /// Check-in, the security queue and boarding are an airline's: only the day's summary and the passport stay.
+    @Test func aPrivateFlightGetsNoAirlineAdvice() throws {
+        let now = Self.date("2026-09-01T00:00:00Z")
+        let plan = ReminderPlanner.plan(for: Self.jet(), origin: Self.cdg, destination: Self.sfo, now: now,
+                                        passportExpires: "2026-12-01")
+        #expect(plan.map(\.kind) == [.passport, .morning])
+        let morning = try #require(plan.last)
+        #expect(morning.title == "N628TS to SFO today")
+        #expect(morning.body == "Departs CDG at 14:00. Arrives SFO at 16:00.")
+        #expect(plan[0].title.hasSuffix("for N628TS"))
+        for r in plan {
+            for word in ["check-in", "check in", "gate", "board", "security", "airport"] {
+                #expect(!(r.title + r.body).lowercased().contains(word), "\(r.body)")
+            }
+        }
+        #expect(ReminderCopy.morning(Self.jet(estimated: true), departure: Self.date("2026-11-03T13:00:00Z"), tz: Self.cdg.timeZone,
+                                     arrivalTz: Self.sfo.timeZone, clock: .h24).body
+                == "Departs CDG at 14:00. Arrives SFO at 16:00, estimated.")
+    }
+
+    @Test func aPrivateFlightHasNoTimeToLeave() {
+        let measure = LeaveTimeMeasure(drive: 1800, standardMinutes: 10, precheckMinutes: nil, securityIsLive: true,
+                                       measuredAt: Self.date("2026-11-03T09:00:00Z"))
+        #expect(LeaveTimePlanner.plan(for: Self.jet(), origin: Self.cdg, destination: Self.sfo, aircraft: nil,
+                                      measure: measure, precheck: false) == nil)
+        // An early one still gets its summary at 7:00, there being no time to leave to come before.
+        var early = Self.jet()
+        early.scheduledOut = Self.date("2026-11-03T07:00:00Z")
+        #expect(ReminderPlanner.plan(for: early, origin: Self.cdg, destination: Self.lax,
+                                     now: Self.date("2026-11-01T00:00:00Z")).map(\.kind) == [.morning])
+    }
+
     // MARK: Planner
 
     @Test func anInternationalFlightGetsThreeRemindersAtTheRightTimes() {

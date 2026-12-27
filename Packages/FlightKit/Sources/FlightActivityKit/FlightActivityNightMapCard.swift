@@ -36,12 +36,12 @@ struct NightMapBackdrop: View {
     }
 }
 
-/// The phase tile: the glyph in a rounded square, tinted gate yellow before take-off.
+/// The phase tile: the glyph in a rounded square, tinted gate yellow before take-off when there is a gate to go to.
 struct NightMapTile: View {
     let display: FlightActivityDisplay
 
     var body: some View {
-        let gate = display.phase.isBeforeDeparture
+        let gate = display.phase.isBeforeDeparture && !display.isPrivate
         let tint = gate ? ActivityPalette.gate : ActivityPalette.primary
         RoundedRectangle(cornerRadius: 11, style: .continuous)
             .fill(tint.opacity(gate ? 0.2 : 0.14))
@@ -133,10 +133,10 @@ public struct FlightActivityNightMapCard: View {
         } else {
             ZStack {
                 HStack {
-                    Text(verbatim: "\(display.attributes.originIata) \(display.departureTime)")
+                    Text(verbatim: display.footer(departure: true))
                         .activityNumeric(display.departureTime)
                     Spacer()
-                    Text(verbatim: "\(display.attributes.destinationIata) \(display.arrivalTime)")
+                    Text(verbatim: display.footer(departure: false))
                         .activityNumeric(display.arrivalTime)
                 }
                 if let gate = display.currentGate {

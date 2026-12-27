@@ -78,7 +78,8 @@ public enum LeaveTimePlanner {
     public static let bagDropDomestic: TimeInterval = 30 * 60
 
     /// The leave time of `flight`, nil once it has left the gate, is canceled or diverted, or has no
-    /// scheduled departure (the same flights `ReminderPlanner` leaves alone).
+    /// scheduled departure (the same flights `ReminderPlanner` leaves alone). nil too for a private flight: no
+    /// check-in, no queue and no boarding call to count back from.
     ///
     /// Computed when the origin, the aircraft type and a measure with a queue in the chosen lane are all
     /// known: the traveller aims to stand at the gate when boarding starts, so the time is the scheduled
@@ -91,7 +92,7 @@ public enum LeaveTimePlanner {
     /// boarding, and never changes the fixed rule.
     public static func plan(for flight: Flight, origin: Airport?, destination: Airport?, aircraft: AircraftType?,
                             measure: LeaveTimeMeasure?, precheck: Bool, walk: GateWalk? = nil) -> LeaveTime? {
-        guard flight.actualOut == nil, flight.status == .scheduled || flight.status == .unknown,
+        guard !flight.isPrivate, flight.actualOut == nil, flight.status == .scheduled || flight.status == .unknown,
               let scheduled = flight.scheduledOut else { return nil }
         let international = ReminderPlanner.isInternational(origin: origin, destination: destination)
         if origin != nil, let aircraft, let measure, let queue = queue(measure, precheck: precheck) {

@@ -62,7 +62,8 @@ public enum ReminderPlanner {
     /// morning summary is skipped when 7:00 is not before the time to leave (an early flight).
     /// `leave` is the flight's computed leave time (`LeaveTimePlanner`); nil or a fixed one keeps the
     /// fixed rule and its words. `passportExpires` is the passport's expiry day ("yyyy-MM-dd") from the
-    /// travel documents; nil plans no passport reminder.
+    /// travel documents; nil plans no passport reminder. A private flight has no check-in, queue nor boarding: it
+    /// only gets the morning summary and the passport.
     public static func plan(for flight: Flight, origin: Airport?, destination: Airport?, now: Date,
                             clock: TimeStyle = .h24, leave: LeaveTime? = nil,
                             passportExpires: String? = nil) -> [PlannedReminder] {
@@ -81,13 +82,17 @@ public enum ReminderPlanner {
             out.append(PlannedReminder(id: identifier(flight.id, kind), flightId: flight.id, kind: kind,
                                        fireDate: at, title: text.title, body: text.body))
         }
-        add(.checkIn, scheduled.addingTimeInterval(-checkInLead),
-            ReminderCopy.checkIn(flight, departure: scheduled, tz: tz, clock: clock))
-        if origin != nil, let morning = morningOf(departure, in: tz), morning < leaveAt {
+        if !flight.isPrivate {
+            add(.checkIn, scheduled.addingTimeInterval(-checkInLead),
+                ReminderCopy.checkIn(flight, departure: scheduled, tz: tz, clock: clock))
+        }
+        if origin != nil, let morning = morningOf(departure, in: tz), morning < (flight.isPrivate ? departure : leaveAt) {
             add(.morning, morning, ReminderCopy.morning(flight, departure: departure, tz: tz,
                                                          arrivalTz: destination?.timeZone, clock: clock))
         }
-        if let computed {
+        if flight.isPrivate {
+            // Nothing to count back from: no airline says when to be there.
+        } else if let computed {
             add(.leave, leaveAt, ReminderCopy.leave(flight, breakdown: computed, tz: tz, clock: clock))
         } else {
             add(.leave, leaveAt, ReminderCopy.leave(flight, departure: departure, tz: tz, clock: clock,

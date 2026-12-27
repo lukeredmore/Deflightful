@@ -347,6 +347,96 @@ import Testing
         #expect(WidgetTimeline.reloadDate(for: far, entries: farDates, now: now) == now.addingTimeInterval(WidgetTimeline.horizon))
     }
 
+    // MARK: Private flight
+
+    /// N628TS, planned from Paris at 19:42 to San Francisco at 20:42 (17:42 to 03:42 UTC).
+    func jet(_ status: FlightStatus = .scheduled, off: Double? = nil, on: Double? = nil, estimated: Bool = false) -> Flight {
+        var f = flight("N628TS", status: status)
+        f.ownerId = UUID()
+        // Never set by the server; the widgets would not show them either.
+        f.baggageBelt = "12"
+        if estimated { f.estimatedIn = f.scheduledIn; f.scheduledIn = nil }
+        f.actualOff = off.map(at); f.actualOn = on.map(at)
+        return f
+    }
+
+    func show(_ f: Flight, at minutes: Double = 0) throws -> FlightWidgetDisplay {
+        let w = try #require(WidgetSnapshot.from([f], lookup: PreviewData.airport, now: now).flights.first)
+        return FlightWidgetDisplay(w, at: at(minutes))
+    }
+
+    /// A snapshot written by an older version has none of the new keys, and an airline flight still writes none.
+    @Test func anOlderSnapshotDecodes() throws {
+        let data = try WidgetSnapshot(generatedAt: now, flights: [widgetFlight()]).encoded()
+        let text = String(decoding: data, as: UTF8.self)
+        for key in ["isPrivate", "actualOff", "actualOn"] { #expect(!text.contains(key)) }
+        let f = try #require(WidgetSnapshot.decode(data)?.flights.first)
+        #expect(f.isPrivate == nil)
+        #expect(FlightWidgetDisplay(f, at: now).ident == "AF 84" && FlightWidgetDisplay(f, at: now).gate == "G91")
+        let mine = WidgetSnapshot.from([jet(.landed, off: 125, on: 700)], lookup: PreviewData.airport, now: now)
+        #expect(WidgetSnapshot.decode(try mine.encoded()) == mine)
+        #expect(mine.flights[0].isPrivate == true)
+    }
+
+    @Test func aPrivateFlightHasNoAirlineGateNorTerminal() throws {
+        var f = jet()
+        // Three letters lead this one, as an airline's code would.
+        f.ident = "HZABC"; f.registration = "HZABC"
+        #expect(try show(f).flight.airlineIcao == nil)
+        for f in [jet(), jet(.enRoute, off: 125), jet(.landed, off: 125, on: 700)] {
+            let d = try show(f, at: 130)
+            #expect(d.ident == "N628TS")
+            #expect(d.gate == nil && d.terminal == nil && d.flight.avinor == nil)
+            let all = [d.statusLine, d.inlineText, d.headlineTime, d.spokenSummary].joined(separator: " ")
+            for word in ["TBA", "Gate", "gate", "Belt", "Terminal", "--"] { #expect(!all.contains(word), "\(all)") }
+        }
+    }
+
+    @Test func aPrivateFlightsWordsInEachPlace() throws {
+        let before = try show(jet())
+        #expect(before.statusLine == "Departs 19:42" && before.inlineText == "N628TS · Departs 19:42")
+        let air = try show(jet(.enRoute, off: 160, estimated: true), at: 600)
+        #expect(air.statusLine == "Arrives est. 20:42 · 2h left" && air.inlineText == "N628TS · Arrives est. 20:42")
+        #expect(air.departureTime == "around 20:22")
+        #expect(air.activity.progress > 0.7 && air.activity.progress < 0.85)
+        let down = try show(jet(.landed, off: 125, on: 700), at: 710)
+        #expect(down.statusLine == "Landed around 20:22" && down.inlineText == "N628TS · Landed")
+        #expect(down.headlineTime == "around 20:22" && down.headlineWord == "Landed")
+        // Landed with no take-off said: that time is left out.
+        let unsaid = try show(jet(.landed, on: 700), at: 710)
+        #expect(unsaid.departureTime.isEmpty && unsaid.arrivalTime == "around 20:22")
+        let silent = try show(jet(.landed), at: 710)
+        #expect(silent.cornerText == "N628TS · Landed" && !silent.spokenSummary.contains("--"))
+        // Past its plan nothing is said to be about to happen.
+        #expect(try show(jet(), at: 150).countdown.unit == "SCHEDULED")
+        #expect(try show(jet(.enRoute, off: 125), at: 730).countdown.unit == "IN AIR")
+        #expect(try show(jet(.enRoute, off: 125), at: 730).statusLine == "In the Air")
+    }
+
+    /// The ring only has a countdown: the word under it keeps an arrival worked out from passing for exact.
+    @Test func theRingSaysTheArrivalIsEstimated() throws {
+        #expect(try show(jet(.enRoute, off: 160, estimated: true), at: 600).ringNote == "Estimated")
+        #expect(try show(jet(.enRoute, off: 160), at: 600).ringNote == nil) // the traveller's plan
+        #expect(try show(jet(estimated: true)).ringNote == nil) // counts to the departure
+        #expect(try show(jet(.enRoute, off: 160, estimated: true), at: 900).ringNote == nil) // no countdown left
+        #expect(try show(jet(.landed, off: 125, on: 700, estimated: true), at: 710).ringNote == nil)
+        let air = try show(jet(.enRoute, off: 160, estimated: true), at: 600)
+        #expect(air.spokenSummary.hasSuffix("Arrives est. 20:42, 2h left"))
+        #expect(try show(jet()).spokenSummary.hasSuffix("Departs 19:42, Departs in 2h"))
+    }
+
+    /// 40 minutes after the plan: no delay, no colour, no struck time.
+    @Test func aPrivateFlightHasNoDelay() throws {
+        var f = jet(.enRoute, off: 160)
+        f.estimatedIn = at(780)
+        let d = try show(f, at: 300)
+        #expect(d.flight.departureDelayMinutes == nil && d.flight.arrivalDelayMinutes == nil)
+        #expect(d.departureTone == .neutral && d.arrivalTone == .neutral)
+        #expect(d.scheduledDeparture == nil && d.scheduledArrival == nil)
+        #expect(d.level == .onTime && d.levelColor == ActivityPalette.secondary)
+        #expect(d.arrivalTime == "est. 21:42")
+    }
+
     // MARK: Palette
 
     @Test func widgetColoursMatchTheApp() {

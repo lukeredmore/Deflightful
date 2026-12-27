@@ -19,15 +19,19 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
             flightId: flight.id, ident: flight.ident, originIata: flight.origin.code,
             destinationIata: flight.destination.code, scheduledOut: flight.scheduledOut,
             scheduledIn: flight.scheduledIn, originTimeZone: flight.origin.timeZone,
-            destinationTimeZone: flight.destination.timeZone)
+            destinationTimeZone: flight.destination.timeZone, isPrivate: flight.isPrivate)
         let state = FlightActivityAttributes.ContentState(
             status: flight.status, gateOrigin: flight.gateOrigin, gateDestination: flight.gateDestination,
-            estimatedOut: flight.bestOut, estimatedIn: flight.bestIn, progress: flight.progress(at: date))
+            estimatedOut: flight.bestOut, estimatedIn: flight.bestIn, progress: flight.progress(at: date),
+            actualOff: flight.actualOff, actualOn: flight.actualOn)
         return FlightActivityDisplay(attributes, state, twelveHour: twelveHour)
     }
 
-    /// "AF 84".
-    public var ident: String { FlightActivityDisplay.ident(flight.ident) }
+    /// A private flight: no airline, no gate, no schedule to be late against.
+    public var isPrivate: Bool { flight.isPrivate == true }
+
+    /// "AF 84"; the registration of a private flight, "N628TS".
+    public var ident: String { FlightActivityDisplay.ident(flight.ident, isPrivate: isPrivate) }
     /// "CDG → SFO".
     public var routeCodes: String { "\(flight.origin.code) → \(flight.destination.code)" }
     /// "Paris to San Francisco", as My Flights writes a route.
@@ -46,21 +50,21 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
     /// "MIN"), time left in the air ("2h" "LEFT", "40m" "LEFT"), or a word alone ("LANDED", "CANCELED",
     /// "DIVERTED", "DEPARTING" past its departure time while still at the gate, "ARRIVING" past its
     /// arrival time while still in the air, "SCHEDULED" / "IN AIR" when the time is unknown). Whole units,
-    /// rounded down.
+    /// rounded down. Past its plan, a private flight is only "SCHEDULED" or "IN AIR", as in My Flights.
     public var countdown: (value: String, unit: String) {
         switch flight.status {
         case .canceled: return ("", "CANCELED")
         case .diverted: return ("", "DIVERTED")
         case .landed, .arrived: return ("", "LANDED")
         case .departed, .enRoute:
-            guard let end = flight.bestIn else { return ("", flight.status == .departed ? "DEPARTED" : "IN AIR") }
+            guard let end = flight.bestIn else { return ("", flight.status == .departed && !isPrivate ? "DEPARTED" : "IN AIR") }
             let m = Int(end.timeIntervalSince(date) / 60)
-            guard m >= 1 else { return ("", "ARRIVING") }
+            guard m >= 1 else { return ("", isPrivate ? "IN AIR" : "ARRIVING") }
             return (m >= 60 ? "\(m / 60)h" : "\(m)m", "LEFT")
         case .scheduled, .unknown:
             guard let out = flight.bestOut else { return ("", "SCHEDULED") }
             let s = out.timeIntervalSince(date)
-            guard s >= 60 else { return ("", "DEPARTING") }
+            guard s >= 60 else { return ("", isPrivate ? "SCHEDULED" : "DEPARTING") }
             if s >= 86_400 {
                 let d = Int(s / 86_400)
                 return ("\(d)", d == 1 ? "DAY" : "DAYS")
@@ -101,8 +105,8 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
         }
     }
 
-    public var departureTone: Tone { Self.tone(flight.departureDelayMinutes) }
-    public var arrivalTone: Tone { Self.tone(flight.arrivalDelayMinutes) }
+    public var departureTone: Tone { isPrivate ? .neutral : Self.tone(flight.departureDelayMinutes) }
+    public var arrivalTone: Tone { isPrivate ? .neutral : Self.tone(flight.arrivalDelayMinutes) }
 
     public var departureTime: String { activity.departureTime }
     public var arrivalTime: String { activity.arrivalTime }
@@ -114,6 +118,11 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
 
     /// The time that leads: the departure before take-off, the arrival after.
     public var headlineTime: String { isPastDeparture ? arrivalTime : departureTime }
+    /// The word before it. A private flight's time once down is its landing.
+    public var headlineWord: String {
+        guard isPastDeparture else { return "Departs" }
+        return isPrivate && [.landed, .arrived].contains(flight.status) ? "Landed" : "Arrives"
+    }
     public var headlineTone: Tone { isPastDeparture ? arrivalTone : departureTone }
 
     /// The flight sheet's word for a time's offset: "25m Late", "1h 5m Late", "4m Early", "On Time"; nil
@@ -135,15 +144,21 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
 
     // MARK: Gate
 
-    /// The gate that matters now: the departure gate before take-off, the arrival gate after.
-    public var gate: String? { isPastDeparture ? flight.gateDestination : flight.gateOrigin }
-    public var terminal: String? { isPastDeparture ? flight.terminalDestination : flight.terminalOrigin }
+    /// The gate that matters now: the departure gate before take-off, the arrival gate after. A private flight has
+    /// neither gate nor terminal.
+    public var gate: String? { isPrivate ? nil : isPastDeparture ? flight.gateDestination : flight.gateOrigin }
+    public var terminal: String? { isPrivate ? nil : isPastDeparture ? flight.terminalDestination : flight.terminalOrigin }
 
     // MARK: Lines
 
     /// What happened to the flight, in words, for the line under the route: "Departs 18:25 · 25m Late",
     /// "Arrives 14:05 · 2h left", "Landed 14:05", "Canceled".
     public var statusLine: String {
+        if isPrivate, let line = privateLine {
+            let c = countdown
+            return isPastDeparture && flight.actualOn == nil && !c.value.isEmpty
+                ? line + " · " + String(localized: "\(c.value) left", bundle: .main) : line
+        }
         switch flight.status {
         case .canceled: return "Canceled"
         case .diverted: return "Diverted"
@@ -160,8 +175,32 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
         }
     }
 
+    /// What a private flight's plan or landing says: "Departs 14:00", "Arrives est. 15:10", "In the Air" past that,
+    /// "Landed around 16:10"; nil once canceled or diverted.
+    private var privateLine: String? {
+        switch flight.status {
+        case .canceled, .diverted: return nil
+        case .landed, .arrived:
+            guard flight.actualOn != nil else { return UIText.localized("Landed") }
+            return String(localized: "Landed around \(activity.arrivalClock)", bundle: .main)
+        case .departed, .enRoute:
+            guard !countdown.value.isEmpty else { return UIText.localized("In the Air") }
+            return String(localized: "Arrives \(arrivalTime)", bundle: .main)
+        case .scheduled, .unknown: return String(localized: "Departs \(departureTime)", bundle: .main)
+        }
+    }
+
+    /// The watch face's corner, along the bezel: "AF 84 · 18:25". A private flight's landing time is left out: cut
+    /// short there, it could lose its "around" or its end.
+    public var cornerText: String {
+        let landed = [.landed, .arrived].contains(flight.status)
+        let time = isPrivate && (landed || headlineTime.isEmpty) ? UIText.localized(landed ? "Landed" : "In the Air") : headlineTime
+        return "\(ident) · \(time)"
+    }
+
     /// The lock screen's one line: "AF 84 · Gate G91 · 25m late". The gate shows once known; the last
-    /// part is the delay that matters now, or how the flight ended.
+    /// part is the delay that matters now, or how the flight ended. A private flight has neither gate nor delay:
+    /// "N628TS · Departs 14:00".
     public var inlineText: String {
         var parts = [ident]
         if let gate { parts.append("Gate \(gate)") }
@@ -169,6 +208,7 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
         case .canceled: "Canceled"
         case .diverted: "Diverted"
         case .landed, .arrived: "Landed"
+        case _ where isPrivate: privateLine
         default: Self.offsetWord(isPastDeparture ? flight.arrivalDelayMinutes : flight.departureDelayMinutes)?.lowercased()
         }
         if let tail { parts.append(tail) }
@@ -177,6 +217,15 @@ public struct FlightWidgetDisplay: Sendable, Hashable {
 
     /// What VoiceOver reads for the whole widget.
     public var spokenSummary: String {
+        if isPrivate {
+            // Each part in the language of the app: no English around a translated line.
+            var parts = [ident, String(localized: "From \(flight.origin.name) to \(flight.destination.name)", bundle: .main),
+                         UIText.localized(statusLine).replacingOccurrences(of: " · ", with: ", ")]
+            if !isPastDeparture, flight.status != .canceled, let left = ringActivity.minutesToDeparture, left > 0 {
+                parts.append(String(localized: "Departs in \(FlightActivityDisplay.duration(minutes: left))", bundle: .main))
+            }
+            return parts.joined(separator: ", ")
+        }
         let c = countdown
         let count = c.value.isEmpty ? c.unit.capitalized : "\(c.value) \(c.unit.lowercased())"
         return "\(ident), \(routeCities), \(count), \(statusLine.replacingOccurrences(of: " · ", with: ", "))"

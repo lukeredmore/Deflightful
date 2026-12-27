@@ -25,6 +25,9 @@ public enum APIError: Error, Equatable, Sendable {
         case "provider_unavailable": self = .providerUnavailable
         // appstore-sync: the App Store purchase is already tied to another Soma Flight account.
         case "purchase_owned_elsewhere": self = .rejected(Self.purchaseOwnedElsewhere)
+        // private-flight.
+        case "duplicate_flight": self = .privateFlightDuplicate
+        case "monthly_limit": self = .privateFlightMonthlyLimit
         default: self = .providerUnavailable
         }
     }
