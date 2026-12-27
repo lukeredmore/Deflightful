@@ -23,7 +23,7 @@ struct DuoSplitHomeView<TabScreen: View, MapControls: View>: View {
     /// Per tab, a counter whose change scrolls that tab's list to its top (I10).
     var scrollSignals: [HomeTab: Int]
     var mapControls: MapControls
-    /// The screen's height and safe areas, measured on a background that ignores them (as in `RootTabView`).
+    /// The screen's height and safe areas, measured on a safe-area background (as in `RootTabView`).
     @State private var metrics = Metrics()
     /// The tab pill's height, where the list is masked off.
     @State private var pillHeight = SheetGeometry.tabBarHeight
@@ -48,21 +48,23 @@ struct DuoSplitHomeView<TabScreen: View, MapControls: View>: View {
 
     var body: some View {
         let content = home.globe
-        GlobeMap(routes: content.routes, planes: content.planes, airports: content.airports,
-                 selection: $selection, focus: home.focus, recenter: home.shell.recenter, labels: labels,
-                 precipitation: precipitation, isolation: home.isolation, controlsScope: mapScope,
-                 airportStatus: content.status)
-            // The pane counts as covered, so the camera frames arcs and airports in the globe left above it.
-            .safeAreaPadding(.bottom, paneHeight)
-            .ignoresSafeArea()
-            .background(Color.black)
+        ZStack {
+            Color.black.ignoresSafeArea()
+            GlobeMap(routes: content.routes, planes: content.planes, airports: content.airports,
+                     selection: $selection, focus: home.focus, recenter: home.shell.recenter, labels: labels,
+                     precipitation: precipitation, isolation: home.isolation, controlsScope: mapScope,
+                     airportStatus: content.status)
+                // The pane counts as covered, so the camera frames arcs and airports in the globe left above it.
+                .safeAreaPadding(.bottom, paneHeight)
+                .ignoresSafeArea()
+        }
             .background {
                 Color.clear
                     .onGeometryChange(for: Metrics.self) { proxy in
-                        Metrics(height: proxy.size.height, safeTop: proxy.safeAreaInsets.top,
-                                safeBottom: proxy.safeAreaInsets.bottom)
+                        let i = proxy.safeAreaInsets
+                        return Metrics(height: proxy.size.height + i.top + i.bottom,
+                                       safeTop: i.top, safeBottom: i.bottom)
                     } action: { metrics = $0 }
-                    .ignoresSafeArea()
             }
             .overlay(alignment: .topTrailing) { mapControls }
             .overlay(alignment: .bottom) { pane }

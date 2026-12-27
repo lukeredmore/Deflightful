@@ -58,23 +58,25 @@ struct RegularHomeView<TabScreen: View, MapControls: View>: View {
 
     private var canvas: some View {
         let content = home.globe
-        return GlobeMap(routes: content.routes, planes: content.planes, airports: content.airports,
-                        selection: $selection, focus: home.focus, recenter: home.shell.recenter, labels: labels,
-                        precipitation: precipitation, isolation: home.isolation, controlsScope: mapScope,
-                        airportStatus: content.status)
-            // The panels' sides count as covered, so the camera frames arcs and airports in the globe
-            // left in view between them, as on the Mac.
-            .safeAreaPadding(.leading, panelSide)
-            .ignoresSafeArea()
-            .background(Color.black)
-            // The whole window, with the safe areas it ignores still reported: the panel heights' frame.
+        return ZStack {
+            Color.black.ignoresSafeArea()
+            GlobeMap(routes: content.routes, planes: content.planes, airports: content.airports,
+                     selection: $selection, focus: home.focus, recenter: home.shell.recenter, labels: labels,
+                     precipitation: precipitation, isolation: home.isolation, controlsScope: mapScope,
+                     airportStatus: content.status)
+                // The panels' sides count as covered, so the camera frames arcs and airports in the globe
+                // left in view between them, as on the Mac.
+                .safeAreaPadding(.leading, panelSide)
+                .ignoresSafeArea()
+        }
+            // The safe area gives its own insets; adding them back gives the full window height.
             .background {
                 Color.clear
                     .onGeometryChange(for: SheetGeometry.self) { proxy in
-                        SheetGeometry(screenHeight: proxy.size.height, safeTop: proxy.safeAreaInsets.top,
-                                      safeBottom: proxy.safeAreaInsets.bottom)
+                        let i = proxy.safeAreaInsets
+                        return SheetGeometry(screenHeight: proxy.size.height + i.top + i.bottom,
+                                             safeTop: i.top, safeBottom: i.bottom)
                     } action: { geometry = $0 }
-                    .ignoresSafeArea()
             }
             .overlay(alignment: .topLeading) { listPanel }
             .overlay(alignment: .topTrailing) {

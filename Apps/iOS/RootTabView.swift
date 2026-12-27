@@ -187,24 +187,25 @@ struct RootTabView: View {
 
     /// The iPhone home (and the iPad in a compact width): the globe under the resizable sheet.
     private var compactHome: some View {
-        HomeGlobe(home: home, selection: $selection, labels: labels, precipitation: precipitation.shown, geometry: geometry,
-                  controlsScope: mapScope)
-            .background { Color.black.ignoresSafeArea() }
-            // The whole screen, with the safe areas it ignores still reported: the detents' frame.
+        ZStack {
+            Color.black.ignoresSafeArea()
+            HomeGlobe(home: home, selection: $selection, labels: labels, precipitation: precipitation.shown,
+                      geometry: geometry, controlsScope: mapScope)
+        }
+            // The safe area gives its own insets; adding them back gives the full screen height.
             .background {
                 Color.clear
                     .onGeometryChange(for: SheetGeometry.self) { proxy in
-                        SheetGeometry(screenHeight: proxy.size.height, safeTop: proxy.safeAreaInsets.top,
-                                      safeBottom: proxy.safeAreaInsets.bottom)
+                        let i = proxy.safeAreaInsets
+                        return SheetGeometry(screenHeight: proxy.size.height + i.top + i.bottom,
+                                             safeTop: i.top, safeBottom: i.bottom)
                     } action: { geometry = $0 }
-                    .ignoresSafeArea()
             }
             .background {
                 Color.clear
                     .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: {
                         trailingInset = $0.trailing; bottomInset = $0.bottom
                     }
-                    .ignoresSafeArea()
             }
             .overlay(alignment: .topTrailing) { mapButtons(hidden: home.shell.detent == .expanded) }
             // The folded Duo: the tabs and Search stand in the free column beside the sheet, at its foot.
@@ -486,8 +487,8 @@ private struct HomeGlobe: View {
                  airportStatus: content.status)
             // The whole screen, its safe area entirely the map's own (`insets`), lifted so that safe area
             // can reach above the screen's top; the lift's strip at the bottom is always under the sheet.
-            .ignoresSafeArea()
             .offset(y: -insets.lift)
+            .ignoresSafeArea()
     }
 }
 
