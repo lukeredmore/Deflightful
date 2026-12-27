@@ -60,6 +60,13 @@ select vault.create_secret('<service role key>', 'service_role_key');
 -- to rotate: select vault.update_secret(id, '<new value>') from vault.secrets where name = 'service_role_key';
 ```
 
+## Deploying a function
+
+`supabase functions deploy <name>`, with Docker running. Never `--use-api`: it leaves out `static_files`, so the
+functions that load the flightcore WASM (`push-sender`, `faa-status` and the others that list it in `config.toml`)
+deploy without an error and then answer 500 `WORKER_ERROR` at start (seen on 2026-12-27). After a deploy, call the
+function once with the anon key: its own JSON error means it started.
+
 ## Function secrets
 
 | Function | Secret | Notes |
