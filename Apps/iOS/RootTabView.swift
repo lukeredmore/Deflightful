@@ -319,7 +319,8 @@ struct RootTabView: View {
                           travelTools: TravelToolsSource(store: home.passport, lookup: env.lookup,
                                                          travellerName: home.profile.displayName),
                           flights: home.myFlights,
-                          onFollowAheadChanged: { Task { await home.followWaiting() } })
+                          onFollowAheadChanged: { Task { await home.followWaiting() } },
+                          onAutoImportEnabled: { Task { await home.syncCalendarImports() } })
                 .environment(\.units, units)
         }
         // An invitation link the app was opened with: accept or decline.
@@ -583,6 +584,7 @@ private struct SettingsSheet: View {
     var travelTools: TravelToolsSource?
     var flights: MyFlightsStore?
     var onFollowAheadChanged: () -> Void
+    var onAutoImportEnabled: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -592,7 +594,8 @@ private struct SettingsSheet: View {
         SettingsView(session: session, units: $units, history: history, onDeleteAccount: onDeleteAccount,
                      notifications: notifications, calendar: calendar, friends: friends, profile: profile,
                      travelTools: travelTools, flights: flights, onClose: { dismiss() },
-                     onFollowAheadChanged: onFollowAheadChanged)
+                     onFollowAheadChanged: onFollowAheadChanged,
+                     onAutoImportEnabled: onAutoImportEnabled)
         .presentationDetents([.large])
         .presentationBackground(Theme.background)
         .presentationCornerRadius(Theme.sheetRadius)

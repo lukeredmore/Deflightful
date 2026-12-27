@@ -29,6 +29,35 @@ extension HomeModel {
         }
     }
 
+    /// Scans upcoming calendar events (`now` to `now + 1 year`) when signed in and auto-import is on
+    /// (only when full access is already granted, never prompting), and queues/follows `.strong` matches.
+    public func syncCalendarImports(now: Date = .now) async {
+        let signedIn = !env.requiresSignIn || owner != nil
+        guard signedIn, let calendar, calendar.isAutoImportEnabled else { return }
+        let end = Calendar(identifier: .gregorian).date(byAdding: .year, value: 1, to: now) ?? now
+        guard let events = calendar.readEventsIfAuthorized(from: now, to: end) else { return }
+        let airport = env.lookup
+        let matches = CalendarFlightMatcher.matches(events, ownCalendarId: calendar.appCalendarId,
+                                                    isAirport: { airport($0) != nil }, airport: airport)
+        let strong = matches.filter { $0.strength == .strong && !calendar.dismissedEventIds.contains($0.event.id) }
+        guard !strong.isEmpty else { return }
+        let context = FlightImportPlan.Context(existing: passport.allFlights, followed: followed,
+                                               waiting: followLater.items, airport: airport,
+                                               reference: env.reference, now: now)
+        let items = strong.map { (label: $0.event.title, flight: $0.flight) }
+        let candidates = FlightImportPlan.plan(items, context: context)
+        var toQueue: [UpcomingFlight] = []
+        for (candidate, match) in zip(candidates, strong) {
+            guard case .follow(let upcoming) = candidate.action else { continue }
+            let key = FlightImportPlan.followKey(upcoming.ident, upcoming.day, reference: env.reference)
+            calendar.recordImportedEvent(id: match.event.id, forFollowKey: key)
+            toQueue.append(upcoming)
+        }
+        guard !toQueue.isEmpty else { return }
+        followLater.add(toQueue)
+        await followWaiting(now: now)
+    }
+
     /// Hands the import its notification and background time: from now on a long import the traveller
     /// leaves keeps going and posts "Import finished" when done. Call once, at start (the shells do).
     public func attachImportNotifier(_ notifier: any ImportNotifier) {

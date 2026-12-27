@@ -539,6 +539,7 @@ public final class HomeModel {
             await profile.loadFriendPhotos()
             await previewWaitingInvite()
             await followWaiting()
+            await syncCalendarImports()
         }
     }
 
@@ -613,6 +614,7 @@ public final class HomeModel {
         guard started else { return }
         await push?.refreshPermission()
         await myFlights.refreshIfNeeded()
+        await syncCalendarImports()
     }
 
     @ObservationIgnored private var foregroundObserver: (any NSObjectProtocol)?
@@ -716,6 +718,11 @@ public final class HomeModel {
     public func attachCalendar(_ sync: CalendarSync) {
         calendar = sync
         imports = makeImports()
+        let reference = env.reference
+        followLater.onRemove = { [weak sync] u in
+            let key = FlightImportPlan.followKey(u.ident, u.day, reference: reference)
+            sync?.dismissEvent(forFollowKey: key)
+        }
         wireListChange()
     }
 
@@ -992,7 +999,12 @@ public final class HomeModel {
     private func commitUnfollow(_ flight: Flight, in store: MyFlightsStore) async {
         // The account changed meanwhile: that list is gone, nothing to send for it.
         guard store === myFlights else { return }
-        guard let error = await store.unfollow(flight) else { return }
+        guard let error = await store.unfollow(flight) else {
+            if let key = PlannedFlight.followKey(flight, reference: env.reference, airport: env.lookup) {
+                calendar?.dismissEvent(forFollowKey: key)
+            }
+            return
+        }
         store.unhide(flight.id)
         passport.unhide(flight.id)
         store.clearActionError()

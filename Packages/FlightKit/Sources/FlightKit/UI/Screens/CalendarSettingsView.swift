@@ -6,19 +6,21 @@ import SwiftUI
 public struct CalendarSettingsView: View {
     var sync: CalendarSync
     var onDone: (() -> Void)?
+    var onAutoImportEnabled: (() -> Void)?
     var scrolls: Bool
 
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
     @State private var working = false
+    @State private var autoImportWorking = false
 
     /// - Parameter onDone: shows a Done button in the header row (the Mac sheet); nil leaves it out.
-    public init(sync: CalendarSync, onDone: (() -> Void)? = nil) {
-        self.init(sync: sync, onDone: onDone, scrolls: true)
+    public init(sync: CalendarSync, onDone: (() -> Void)? = nil, onAutoImportEnabled: (() -> Void)? = nil) {
+        self.init(sync: sync, onDone: onDone, onAutoImportEnabled: onAutoImportEnabled, scrolls: true)
     }
 
-    init(sync: CalendarSync, onDone: (() -> Void)?, scrolls: Bool) {
-        self.sync = sync; self.onDone = onDone; self.scrolls = scrolls
+    init(sync: CalendarSync, onDone: (() -> Void)?, onAutoImportEnabled: (() -> Void)? = nil, scrolls: Bool) {
+        self.sync = sync; self.onDone = onDone; self.onAutoImportEnabled = onAutoImportEnabled; self.scrolls = scrolls
     }
 
     static let intro = "Put the flights you follow in your calendar. Each flight is one event from gate to gate, updated when its times, gate or status change, and removed when you stop following it."
@@ -69,11 +71,23 @@ public struct CalendarSettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .scaledPadding(.horizontal, 16)
             group("Sync") {
-                SettingsRow(icon: "calendar.badge.plus", title: "Add Flights to Calendar", subtitle: status, last: true) {
+                SettingsRow(icon: "calendar.badge.plus", title: "Add Flights to Calendar", subtitle: status, last: false) {
                     if working {
                         ProgressView().controlSize(.small)
                     } else {
                         Toggle("Add Flights to Calendar", isOn: Binding(get: { sync.isEnabled }, set: setEnabled))
+                            .labelsHidden()
+                            .tint(Theme.accent)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                SettingsRow(icon: "calendar.badge.checkmark", title: "Auto-Import Flights from Calendar",
+                            subtitle: autoImportStatus, last: true) {
+                    if autoImportWorking {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Toggle("Auto-Import Flights from Calendar",
+                               isOn: Binding(get: { sync.isAutoImportEnabled }, set: setAutoImportEnabled))
                             .labelsHidden()
                             .tint(Theme.accent)
                     }
@@ -135,11 +149,24 @@ public struct CalendarSettingsView: View {
         return n == 0 ? "On, in \(name)" : "\(n) \(n == 1 ? "flight" : "flights") in \(name)"
     }
 
+    private var autoImportStatus: String {
+        sync.isAutoImportEnabled ? "On" : "Off"
+    }
+
     private func setEnabled(_ on: Bool) {
         working = true
         Task {
             await sync.setEnabled(on)
             working = false
+        }
+    }
+
+    private func setAutoImportEnabled(_ on: Bool) {
+        autoImportWorking = true
+        Task {
+            await sync.setAutoImportEnabled(on)
+            autoImportWorking = false
+            if on, sync.isAutoImportEnabled { onAutoImportEnabled?() }
         }
     }
 

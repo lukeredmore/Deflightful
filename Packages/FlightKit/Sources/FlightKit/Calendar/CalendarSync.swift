@@ -34,6 +34,23 @@ public final class CalendarSync {
         var appCalendarId: String?
         /// Flight id (lower case) to event identifier.
         var events: [String: String] = [:]
+        var autoImportEnabled = false
+        var dismissedEventIds: Set<String> = []
+        /// `FlightImportPlan.followKey` to source calendar event identifier.
+        var importedEventIds: [String: String] = [:]
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+            calendarId = try c.decodeIfPresent(String.self, forKey: .calendarId)
+            appCalendarId = try c.decodeIfPresent(String.self, forKey: .appCalendarId)
+            events = try c.decodeIfPresent([String: String].self, forKey: .events) ?? [:]
+            autoImportEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoImportEnabled) ?? false
+            dismissedEventIds = try c.decodeIfPresent(Set<String>.self, forKey: .dismissedEventIds) ?? []
+            importedEventIds = try c.decodeIfPresent([String: String].self, forKey: .importedEventIds) ?? [:]
+        }
     }
 
     public private(set) var access: CalendarAccess
@@ -45,6 +62,8 @@ public final class CalendarSync {
     private var state: State
 
     public var isEnabled: Bool { state.enabled }
+    public var isAutoImportEnabled: Bool { state.autoImportEnabled }
+    public var dismissedEventIds: Set<String> { state.dismissedEventIds }
     public var calendarId: String? { state.calendarId }
     public var appCalendarId: String? { state.appCalendarId }
     /// How many flights have an event now.
@@ -122,6 +141,35 @@ public final class CalendarSync {
         scheduleSync(lastFlights)
     }
 
+    /// Turns automatic calendar import on or off: asks for full calendar access the first time,
+    /// stays off when access is refused, and persists the choice.
+    public func setAutoImportEnabled(_ on: Bool) async {
+        guard on else {
+            state.autoImportEnabled = false
+            persist()
+            return
+        }
+        var a = store.access
+        if a == .notDetermined { a = await store.requestFullAccess() }
+        access = a
+        state.autoImportEnabled = (a == .full)
+        persist()
+    }
+
+    /// Records the source calendar event identifier for an auto-imported flight's follow key.
+    public func recordImportedEvent(id eventId: String, forFollowKey key: String) {
+        guard state.importedEventIds[key] != eventId else { return }
+        state.importedEventIds[key] = eventId
+        persist()
+    }
+
+    /// Marks the source calendar event for `followKey` as dismissed so future scans skip it.
+    public func dismissEvent(forFollowKey key: String) {
+        guard let eventId = state.importedEventIds.removeValue(forKey: key) else { return }
+        state.dismissedEventIds.insert(eventId)
+        persist()
+    }
+
     /// Moves every event to `id` on the next sync.
     public func choose(calendar id: String) {
         guard id != state.calendarId else { return }
@@ -149,6 +197,14 @@ public final class CalendarSync {
         guard a == .full else { return .failure(CalendarImportRefusal(access: a)) }
         calendars = store.calendars()
         return .success(store.events(from: start, to: end))
+    }
+
+    /// Reads events between the two dates only when full access is already granted (never prompts).
+    func readEventsIfAuthorized(from start: Date, to end: Date) -> [CalendarEventSnapshot]? {
+        access = store.access
+        guard access == .full else { return nil }
+        calendars = store.calendars()
+        return store.events(from: start, to: end)
     }
 
     // MARK: Sync

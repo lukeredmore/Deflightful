@@ -60,6 +60,7 @@ public struct SettingsView: View {
     /// How many days ahead imported flights are auto-followed (`FollowAheadSettings`).
     @AppStorage(FollowAheadSettings.key) private var followAheadDays = FollowAheadSettings.defaultDays
     var onFollowAheadChanged: (() -> Void)?
+    var onAutoImportEnabled: (() -> Void)?
     /// The deletion failed and the account is still signed in.
     @State private var deleteFailure: APIError?
     /// The export sheet offered from the deletion dialog (D5).
@@ -116,13 +117,15 @@ public struct SettingsView: View {
                 notifications: NotificationSettingsStore? = nil, calendar: CalendarSync? = nil,
                 friends: FriendsStore? = nil, profile: ProfileStore? = nil, travelTools: TravelToolsSource? = nil,
                 flights: MyFlightsStore? = nil, onClose: (() -> Void)? = nil,
-                onFollowAheadChanged: (() -> Void)? = nil) {
+                onFollowAheadChanged: (() -> Void)? = nil,
+                onAutoImportEnabled: (() -> Void)? = nil) {
         self.init(session: session, units: units, onSignIn: onSignIn, history: history,
                   onDeleteAccount: onDeleteAccount, notifications: notifications, calendar: calendar, friends: friends,
                   profile: profile, scrolls: true, onClose: onClose)
         self.travelTools = travelTools
         self.flights = flights
         self.onFollowAheadChanged = onFollowAheadChanged
+        self.onAutoImportEnabled = onAutoImportEnabled
     }
 
     init(session: SessionStore, units: Binding<Units>, onSignIn: (() -> Void)? = nil,
@@ -230,7 +233,7 @@ public struct SettingsView: View {
         case .units: UnitsSettingsView(units: $units)
         case .appIcon: if let appIcon { AppIconSettingsView(model: appIcon, scrolls: scrolls) }
         case .notifications: if let notifications { NotificationSettingsView(store: notifications) }
-        case .calendar: if let calendar { CalendarSettingsView(sync: calendar) }
+        case .calendar: if let calendar { CalendarSettingsView(sync: calendar, onAutoImportEnabled: onAutoImportEnabled) }
         case .documents: if let documents { TravelDocumentsView(store: documents, onClose: closePage) }
         case .acknowledgements: AcknowledgementsView()
         }
@@ -380,7 +383,8 @@ public struct SettingsView: View {
         }
         .sheet(isPresented: $showingCalendar) {
             if let calendar {
-                CalendarSettingsView(sync: calendar, onDone: { showingCalendar = false })
+                CalendarSettingsView(sync: calendar, onDone: { showingCalendar = false },
+                                     onAutoImportEnabled: onAutoImportEnabled)
                     .frame(minWidth: 420, minHeight: 560)
             }
         }
