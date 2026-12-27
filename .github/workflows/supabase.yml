@@ -1,0 +1,75 @@
+name: Supabase
+
+on:
+  pull_request:
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: "3.8.0"
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Start local Supabase
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,edge-runtime
+
+      - name: Run pgTAP database tests
+        run: supabase test db
+
+      - name: Run Edge Function tests
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          deno test -A supabase/functions
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_YES: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: "3.8.0"
+
+      # Migrations first so new functions see updated tables/RPCs.
+      # Intentionally omit `supabase config push` so local dev Auth URLs in
+      # supabase/config.toml do not overwrite hosted Auth settings.
+      - name: Push database migrations
+        run: supabase db push --remote="$SUPABASE_PROJECT_REF" --yes
+
+      # Default Docker bundler (never --use-api) so WASM static_files boot cleanly.
+      - name: Deploy Edge Functions
+        run: supabase functions deploy --remote="$SUPABASE_PROJECT_REF" --yes
