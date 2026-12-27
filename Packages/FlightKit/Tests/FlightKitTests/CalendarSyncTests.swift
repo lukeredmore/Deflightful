@@ -197,6 +197,103 @@ import Testing
         #expect(store.events.count == dated.count)
         #expect(!dated.isEmpty)
     }
+
+    // MARK: Auto-Import (Read-Side)
+
+    @Test func stateDecodesLegacyJSONAndAutoImportRespectsAccess() async throws {
+        let suite = "calendar-legacy-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let legacyJSON = #"{"enabled":true,"calendarId":"home","events":{}}"#
+        defaults.set(Data(legacyJSON.utf8), forKey: CalendarSync.defaultsKey)
+
+        let granted = Self.sync(FakeCalendarStore(), defaults: defaults)
+        #expect(granted.isEnabled)
+        #expect(!granted.isAutoImportEnabled)
+        #expect(granted.dismissedEventIds.isEmpty)
+
+        await granted.setAutoImportEnabled(true)
+        #expect(granted.access == .full && granted.isAutoImportEnabled)
+        let relaunched = Self.sync(FakeCalendarStore(), defaults: defaults)
+        #expect(relaunched.isAutoImportEnabled)
+        await relaunched.setAutoImportEnabled(false)
+        #expect(!relaunched.isAutoImportEnabled)
+
+        let denied = Self.sync(FakeCalendarStore(grant: .denied))
+        await denied.setAutoImportEnabled(true)
+        #expect(denied.access == .denied && !denied.isAutoImportEnabled)
+
+        let writeOnly = Self.sync(FakeCalendarStore(grant: .writeOnly))
+        await writeOnly.setAutoImportEnabled(true)
+        #expect(writeOnly.access == .writeOnly && !writeOnly.isAutoImportEnabled)
+    }
+
+    @Test func autoImportQueuesStrongUpcomingMatchesAndSkipsLikelyOwnAndPast() async throws {
+        let env = try await AppEnvironment.fake()
+        let home = HomeModel(env: env)
+        let now = R.date("2026-10-01T12:00:00Z")
+        let store = FakeCalendarStore(access: .full)
+        let sync = CalendarSync(store: store, lookup: env.lookup, clock: { .h24 }, defaults: nil)
+        home.attachCalendar(sync)
+        await sync.setEnabled(true)
+        await sync.setAutoImportEnabled(true)
+
+        let appCalId = try #require(sync.appCalendarId)
+        store.external = [
+            // Strong upcoming match -> queued
+            CalendarEventSnapshot(id: "strong-upcoming", title: "Flight AF 84 CDG -> SFO",
+                                  start: R.date("2026-11-15T10:00:00Z"), end: R.date("2026-11-15T21:00:00Z")),
+            // Likely match (missing destination) -> skipped
+            CalendarEventSnapshot(id: "likely-upcoming", title: "Flight UA 990",
+                                  location: "SFO",
+                                  start: R.date("2026-11-16T10:00:00Z"), end: R.date("2026-11-16T14:00:00Z")),
+            // Own Soma Flight event -> skipped
+            CalendarEventSnapshot(id: "own-event", title: "LH 400 FRA to JFK",
+                                  url: URL(string: "somaflight://flight/\(UUID().uuidString)"),
+                                  start: R.date("2026-11-17T10:00:00Z"), end: R.date("2026-11-17T18:00:00Z"),
+                                  calendarId: appCalId),
+            // Past event -> skipped
+            CalendarEventSnapshot(id: "past-event", title: "Flight BA 178 JFK -> LHR",
+                                  start: R.date("2026-09-15T10:00:00Z"), end: R.date("2026-09-15T22:00:00Z")),
+        ]
+
+        await home.syncCalendarImports(now: now)
+        #expect(home.followLater.items.map(\.ident) == ["AF84"])
+    }
+
+    @Test func removingOrUnfollowingDismissesEventAndPreventsReimport() async throws {
+        let suite = "calendar-dismiss-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let env = try await AppEnvironment.fake()
+        let home = HomeModel(env: env)
+        await home.load()
+
+        let now = R.date("2026-10-01T12:00:00Z")
+        let store = FakeCalendarStore(access: .full)
+        let sync = CalendarSync(store: store, lookup: env.lookup, clock: { .h24 }, defaults: defaults)
+        home.attachCalendar(sync)
+        await sync.setAutoImportEnabled(true)
+
+        store.external = [
+            CalendarEventSnapshot(id: "ev-remove-planned", title: "Flight AF 84 CDG -> SFO",
+                                  start: R.date("2026-11-20T10:00:00Z"), end: R.date("2026-11-20T21:00:00Z")),
+        ]
+
+        await home.syncCalendarImports(now: now)
+        let queued = try #require(home.followLater.items.first { $0.ident == "AF84" })
+        home.followLater.remove(queued.id)
+        #expect(sync.dismissedEventIds.contains("ev-remove-planned"))
+
+        await home.syncCalendarImports(now: now)
+        #expect(!home.followLater.items.contains { $0.ident == "AF84" })
+
+        // Unfollowing a followed flight also dismisses its recorded source event.
+        let followed = try #require(home.followed.first)
+        let followedKey = try #require(PlannedFlight.followKey(followed, reference: env.reference, airport: env.lookup))
+        sync.recordImportedEvent(id: "ev-unfollowed", forFollowKey: followedKey)
+        home.unfollowWithUndo(followed)
+        await home.commitPendingUnfollows()
+        #expect(sync.dismissedEventIds.contains("ev-unfollowed"))
+    }
 }
 
 actor CalendarCallCounter {

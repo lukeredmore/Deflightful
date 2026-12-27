@@ -142,7 +142,8 @@ struct SomaFlightMacApp: App {
                                      : TravelToolsSource(store: home.passport, lookup: home.env.lookup,
                                                          travellerName: home.profile.displayName),
                                  flights: home.needsSignIn ? nil : home.myFlights,
-                                 onFollowAheadChanged: { Task { await home.followWaiting() } })
+                                 onFollowAheadChanged: { Task { await home.followWaiting() } },
+                                 onAutoImportEnabled: { Task { await home.syncCalendarImports() } })
                         .environment(\.friendPhotos, home.profile.friendPhotos)
                         .environment(pro)
                 } else {

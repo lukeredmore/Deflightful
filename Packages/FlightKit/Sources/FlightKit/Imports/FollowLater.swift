@@ -8,6 +8,7 @@ import FlightImportKit
 @MainActor @Observable
 public final class FollowLaterQueue {
     public private(set) var items: [UpcomingFlight] = []
+    @ObservationIgnored public var onRemove: ((UpcomingFlight) -> Void)?
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var key: String
 
@@ -39,8 +40,10 @@ public final class FollowLaterQueue {
     }
 
     public func remove(_ id: UpcomingFlight.ID) {
-        items.removeAll { $0.id == id }
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        let removed = items.remove(at: index)
         save()
+        onRemove?(removed)
     }
 
     /// Fills missing `origin` or `destination` on queued flights from a matching candidate.
