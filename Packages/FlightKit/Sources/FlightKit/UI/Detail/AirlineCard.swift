@@ -8,8 +8,11 @@ struct AirlineCard: View {
     struct Code: Hashable { var label: String; var value: String }
 
     var airline: Airline?
+    var bookingCode: String? = nil
+    var contacts: AirlineContacts = .bundled
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var copiedPNR = false
 
     /// The buttons in order; a missing or unsafe value leaves its button out. The reference data holds X
     /// and Facebook as bare handles ("AlaskaAir"); the links are built here on the two sites' https hosts.
@@ -33,6 +36,26 @@ struct AirlineCard: View {
         let digits = phone.filter { $0.isNumber || $0 == "+" }
         guard digits.contains(where: \.isNumber) else { return nil }
         return URL(string: "tel:\(digits)")
+    }
+
+    static func normalizedPNR(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Quick booking actions ("CHECK IN", "MANAGE BOOKING") when a non-empty PNR is present.
+    /// Uses `AirlineContacts` (`rebook`) when available, falling back to `airline.website`.
+    static func bookingActions(_ a: Airline, bookingCode: String?, contacts: AirlineContacts = .bundled) -> [Link] {
+        guard normalizedPNR(bookingCode) != nil else { return [] }
+        let contact = contacts.contact(a.id) ?? contacts.contact(a.iata)
+        guard let url = SafeLink.web(contact?.rebook, stripQuery: false) ?? SafeLink.web(a.website) else {
+            return []
+        }
+        return [
+            Link(title: "CHECK IN", url: url),
+            Link(title: "MANAGE BOOKING", url: url),
+        ]
     }
 
     static func codes(_ a: Airline) -> [Code] {
@@ -59,23 +82,40 @@ struct AirlineCard: View {
                 Spacer(minLength: 0)
             }
             let links = Self.buttons(airline)
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 12),
+                                count: typeSize.isAccessibilitySize ? 1 : 2)
             if !links.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
-                                         count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
+                LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(links, id: \.self) { link in
-                        Button { openURL(link.url) } label: {
-                            Text(ui: link.title)
-                                .scaledFont(15, weight: .medium)
-                                .foregroundStyle(Theme.primary)
-                                .frame(maxWidth: .infinity)
-                                .scaledPadding(.vertical, 12)
-                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.pill))
+                        linkButton(link.title, accessibilityLabel: link.title == "X" ? "X" : link.title.capitalized) {
+                            openURL(link.url)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(link.title == "X" ? "X" : link.title.capitalized)
                     }
                 }
                 .scaledPadding(.top, 16)
+            }
+            if let pnr = Self.normalizedPNR(bookingCode) {
+                let actions = Self.bookingActions(airline, bookingCode: pnr, contacts: contacts)
+                if !actions.isEmpty {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(actions, id: \.self) { action in
+                            linkButton(action.title,
+                                       accessibilityLabel: "\(action.title.capitalized), copies booking code \(pnr)") {
+                                Clipboard.copy(pnr, sensitive: false)
+                                copiedPNR = true
+                                openURL(action.url)
+                            }
+                        }
+                    }
+                    .scaledPadding(.top, links.isEmpty ? 16 : 12)
+                    if copiedPNR {
+                        Label("PNR \(pnr) copied", systemImage: "checkmark.circle.fill")
+                            .scaledFont(13, weight: .medium)
+                            .foregroundStyle(Theme.secondary)
+                            .scaledPadding(.top, 8)
+                            .accessibilityLabel("Booking code \(pnr) copied to clipboard")
+                    }
+                }
             }
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -94,18 +134,36 @@ struct AirlineCard: View {
             }
             .scaledPadding(.top, 18)
         }
+        .task(id: copiedPNR) {
+            guard copiedPNR else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            copiedPNR = false
+        }
+    }
+
+    private func linkButton(_ title: String, accessibilityLabel: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(ui: title)
+                .scaledFont(15, weight: .medium)
+                .foregroundStyle(Theme.primary)
+                .frame(maxWidth: .infinity)
+                .scaledPadding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.pill))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
     }
 }
 
 /// The only links the flight sheet opens from data: web pages on http or https (as the data has them) with
 /// no query, fragment or credentials, and social handles made of letters, digits, "_" and ".".
 enum SafeLink {
-    static func web(_ url: URL?) -> URL? {
+    static func web(_ url: URL?, stripQuery: Bool = true) -> URL? {
         guard let url, var c = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let scheme = c.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let host = c.host, !host.isEmpty else { return nil }
         c.scheme = scheme
-        c.query = nil
+        if stripQuery { c.query = nil }
         c.fragment = nil
         c.user = nil
         c.password = nil
