@@ -36,6 +36,17 @@ function dbCache(db: SupabaseClient): BriefCache {
   };
 }
 
+async function ownsPrivate(
+  db: SupabaseClient,
+  userId: string,
+  flightId: string,
+): Promise<boolean> {
+  const { data, error } = await db.from("flights").select("id")
+    .eq("id", flightId).eq("owner_id", userId).maybeSingle();
+  if (error) throw new Error(`flight read failed: ${error.message}`);
+  return data !== null;
+}
+
 // The service client is built on the first call, so the function boots and answers 503 llm_unavailable
 // with no secrets at all while the feature is off.
 let db: SupabaseClient | undefined;
@@ -48,6 +59,7 @@ Deno.serve((req) =>
     rate: (userId) =>
       checkRate(userId, "flight-brief", BRIEF_MAX_PER_HOUR, 60, get()),
     charge: (now) => chargeLlm(get(), "flight-brief", { now }),
+    ownsPrivate: (userId, flightId) => ownsPrivate(get(), userId, flightId),
     cache: {
       get: (s, k, h) => dbCache(get()).get(s, k, h),
       put: (s, k, h, r, n) => dbCache(get()).put(s, k, h, r, n),

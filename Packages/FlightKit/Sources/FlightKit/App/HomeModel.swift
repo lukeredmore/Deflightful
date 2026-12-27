@@ -814,7 +814,7 @@ public final class HomeModel {
     /// for notifications.
     public func didFollow(_ flight: Flight? = nil) async {
         if let flight {
-            showToast(String(localized: "Added \(Format.ident(flight.ident))", bundle: .main))
+            showToast(String(localized: "Added \(flight.displayIdent)", bundle: .main))
             // Followed by hand while waiting in the queue: it is no longer planned.
             for u in followLater.items where PlannedFlight.matches(u, flight, reference: env.reference, airport: env.lookup) {
                 followLater.remove(u.id)
@@ -882,7 +882,7 @@ public final class HomeModel {
     /// flight back with an error toast whose Retry tries again. A second call for the same flight while one
     /// waits or runs does nothing (E15).
     public func unfollowWithUndo(_ flight: Flight) {
-        unfollowWithUndo(flight, toast: String(localized: "Removed \(Format.ident(flight.ident))", bundle: .main))
+        unfollowWithUndo(flight, toast: String(localized: "Removed \(flight.displayIdent)", bundle: .main))
     }
 
     /// `unfollowWithUndo(_:)` with the toast's words; the flight also leaves the Passport's landed rows.
@@ -1008,7 +1008,7 @@ public final class HomeModel {
         store.unhide(flight.id)
         passport.unhide(flight.id)
         store.clearActionError()
-        let ident = Format.ident(flight.ident)
+        let ident = flight.displayIdent
         if error.needsSignIn {
             showToast(String(localized: "Sign in again to remove \(ident)", bundle: .main), isError: true)
         } else {

@@ -22,14 +22,15 @@ extension DetailFacts {
         case .departed, .enRoute:
             guard let end = bestIn(f) else { return ("", f.status == .departed ? "DEPARTED" : "IN AIR") }
             let m = Int(end.timeIntervalSince(now) / 60)
-            guard m >= 1 else { return ("", "ARRIVING") }
+            // Nobody says a private flight is about to land: past its time, it is only in the air.
+            guard m >= 1 else { return ("", f.isPrivate ? "IN AIR" : "ARRIVING") }
             guard m >= 60 else { return ("\(m)m", "left") }
             let rest = twoDigits(m % 60)
             return ("\(m / 60)h", Format.words("\(rest)m left"))
         case .scheduled, .unknown:
             guard let out = bestOut(f) else { return ("", "SCHEDULED") }
             let s = out.timeIntervalSince(now)
-            guard s >= 60 else { return ("", "DEPARTING") }
+            guard s >= 60 else { return ("", f.isPrivate ? "SCHEDULED" : "DEPARTING") }
             if s >= 86_400 {
                 let d = Int(s / 86_400)
                 return ("\(d)", d == 1 ? "DAY" : "DAYS")
@@ -55,6 +56,8 @@ extension DetailFacts {
 struct FlightRowChrome<Countdown: View, Ends: View, Footer: View>: View {
     var airline: Airline?
     var code: String
+    /// The plain plane mark in place of an airline's.
+    var isPrivate: Bool
     var ident: String
     var day: String?
     var from: String
@@ -72,10 +75,10 @@ struct FlightRowChrome<Countdown: View, Ends: View, Footer: View>: View {
     /// The airline's mark beside the flight number.
     @ScaledMetric(relativeTo: .subheadline) private var mark: CGFloat = 24
 
-    init(airline: Airline?, code: String, ident: String, day: String?, from: String, to: String, line: String,
-         lineColor: Color, accessibilityText: String, @ViewBuilder countdown: () -> Countdown,
+    init(airline: Airline?, code: String, isPrivate: Bool = false, ident: String, day: String?, from: String, to: String,
+         line: String, lineColor: Color, accessibilityText: String, @ViewBuilder countdown: () -> Countdown,
          @ViewBuilder ends: () -> Ends, @ViewBuilder footer: () -> Footer) {
-        self.airline = airline; self.code = code; self.ident = ident; self.day = day; self.from = from; self.to = to
+        self.airline = airline; self.code = code; self.isPrivate = isPrivate; self.ident = ident; self.day = day; self.from = from; self.to = to
         self.line = line; self.lineColor = lineColor; self.accessibilityText = accessibilityText
         self.countdown = countdown(); self.ends = ends(); self.footer = footer()
     }
@@ -135,7 +138,11 @@ struct FlightRowChrome<Countdown: View, Ends: View, Footer: View>: View {
 
     private var logoAndIdent: some View {
         HStack(alignment: .center, spacing: 8) {
-            AirlineLogo(airline: airline, code: code, size: mark, decorative: true)
+            if isPrivate {
+                PrivateFlightMark(size: mark, decorative: true)
+            } else {
+                AirlineLogo(airline: airline, code: code, size: mark, decorative: true)
+            }
             Text(ui: ident)
                 .scaledFont(15)
                 .foregroundStyle(Theme.secondary)
@@ -181,7 +188,15 @@ struct FlightRowEnd: View {
     var tone: Color? = nil
     /// `time` is the app's own estimate (no connection): "est." follows it and no struck time shows.
     var estimated = false
+    /// `time` may come from a receiver: "around" goes before it.
+    var around = false
     @Environment(\.units) private var units
+
+    /// "14:05", or "around 14:05"; in UTC, and saying so, when the airport's zone is unknown.
+    static func clock(_ date: Date, _ tz: TimeZone?, _ style: TimeStyle, around: Bool = false) -> String {
+        let time = Format.clock(date, tz ?? .gmt, style) + (tz == nil ? " UTC" : "")
+        return around ? Format.words("around \(time)") : time
+    }
 
     /// The scheduled time to strike through: only when the shown time moved from it by a minute or more.
     static func struck(time: Date?, scheduled: Date?) -> Date? {
@@ -190,11 +205,17 @@ struct FlightRowEnd: View {
     }
 
     var body: some View {
-        // At the largest sizes the struck schedule drops under the time instead of cutting it to "3:45...".
+        // At the largest sizes the struck schedule drops under the time instead of cutting it to "3:45...", then
+        // the time under the code, on two lines if it must ("around 10:15 PM").
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 6) { lead; trail }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .center, spacing: 6) { lead }
+                trail
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .center, spacing: 6) { place }
+                clockText.lineLimit(2)
                 trail
             }
         }
@@ -204,6 +225,11 @@ struct FlightRowEnd: View {
     }
 
     @ViewBuilder private var lead: some View {
+        place
+        clockText
+    }
+
+    @ViewBuilder private var place: some View {
             Image(systemName: icon)
                 .scaledFont(10, weight: .bold)
                 .foregroundStyle(Theme.background)
@@ -212,8 +238,11 @@ struct FlightRowEnd: View {
                 .accessibilityHidden(true)
             Text(ui: code)
                 .foregroundStyle(Theme.secondary)
+    }
+
+    private var clockText: some View {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text(time.map { Format.clock($0, tz ?? .gmt, units.clock) + (tz == nil ? " UTC" : "") } ?? "--:--")
+                Text(time.map { Self.clock($0, tz, units.clock, around: around) } ?? "--:--")
                     .fontWeight(.semibold)
                     .foregroundStyle(tone ?? Theme.primary)
                 if let marker {
@@ -277,7 +306,7 @@ public struct MyFlightRow: View {
     /// otherwise.
     static func timeTone(_ f: Flight, time: Date?, scheduled: Date?) -> Color? {
         if f.status == .canceled { return Theme.secondary }
-        guard let time, let scheduled, time.timeIntervalSince(scheduled) >= 15 * 60 else { return nil }
+        guard !f.isPrivate, let time, let scheduled, time.timeIntervalSince(scheduled) >= 15 * 60 else { return nil }
         return DetailFacts.offsetTone(Int(time.timeIntervalSince(scheduled) / 60))
     }
 
@@ -302,7 +331,7 @@ public struct MyFlightRow: View {
                                  estimated: estimated)
         let out = DetailFacts.bestOut(flight), arr = DetailFacts.bestIn(flight)
         FlightRowChrome(
-            airline: airline, code: code, ident: Format.ident(flight.ident), day: Self.day(flight, origin: origin),
+            airline: airline, code: code, isPrivate: flight.isPrivate, ident: flight.displayIdent, day: Self.day(flight, origin: origin),
             from: origin?.city ?? flight.originCode, to: destination?.city ?? flight.destinationCode,
             line: [count.value, count.unit].filter { !$0.isEmpty }.joined(separator: " "),
             lineColor: count.value.isEmpty ? unitColor : Theme.primary,
@@ -311,13 +340,15 @@ public struct MyFlightRow: View {
             countdown(count)
         } ends: {
             FlightRowEnd(icon: "arrow.up.right", code: flight.originCode, time: out, tz: origin?.timeZone,
-                         marker: nil, scheduled: flight.scheduledOut,
-                         tone: Self.timeTone(flight, time: out, scheduled: flight.scheduledOut))
+                         marker: nil, scheduled: flight.isPrivate ? nil : flight.scheduledOut,
+                         tone: Self.timeTone(flight, time: out, scheduled: flight.scheduledOut),
+                         around: PrivateFlightPage.isAround(flight, arriving: false))
             FlightRowEnd(icon: "arrow.down.right", code: flight.destinationCode, time: arr, tz: destination?.timeZone,
                          marker: Self.marker(flight, origin: origin, destination: destination),
-                         scheduled: flight.scheduledIn,
+                         scheduled: flight.isPrivate ? nil : flight.scheduledIn,
                          tone: Self.timeTone(flight, time: arr, scheduled: flight.scheduledIn),
-                         estimated: estimated && status.progress != nil)
+                         estimated: estimated && status.progress != nil || PrivateFlightPage.isArrivalEstimated(flight),
+                         around: PrivateFlightPage.isAround(flight, arriving: true))
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if let progress = status.progress {
@@ -371,17 +402,18 @@ public struct MyFlightRow: View {
                        status: FlightStatusSummary, clock: TimeStyle = .h24) -> String {
         let from = UIText.localized(origin?.city ?? f.originCode)
         let to = UIText.localized(destination?.city ?? f.destinationCode)
-        var parts = [Format.ident(f.ident), String(localized: "\(from) to \(to)", bundle: .main)]
+        var parts = [f.displayIdent, String(localized: "\(from) to \(to)", bundle: .main)]
         if let day = Self.day(f, origin: origin) { parts.append(day) }
         let unit = UIText.localized(c.unit)
         parts.append(c.value.isEmpty ? unit.capitalized : "\(c.value) \(unit.lowercased())")
         if let out = DetailFacts.bestOut(f) {
-            let time = Format.airportClock(out, origin, clock)
+            let time = FlightRowEnd.clock(out, origin?.timeZone, clock, around: PrivateFlightPage.isAround(f, arriving: false))
             if !status.text.contains(time) { parts.append("\(f.originCode) \(time)") }
         }
         parts.append(status.text.replacingOccurrences(of: FlightStatusSummary.separator, with: ", "))
         if let arrival = DetailFacts.bestIn(f), !status.showsLandingTime {
-            parts.append("\(f.destinationCode) \(Format.airportClock(arrival, destination, clock))")
+            let time = FlightRowEnd.clock(arrival, destination?.timeZone, clock, around: PrivateFlightPage.isAround(f, arriving: true))
+            parts.append("\(f.destinationCode) \(time)")
         }
         if let marker = Self.marker(f, origin: origin, destination: destination) {
             parts.append(marker == "+1" ? UIText.localized("Next day") :

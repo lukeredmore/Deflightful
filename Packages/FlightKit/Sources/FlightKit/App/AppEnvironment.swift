@@ -45,6 +45,9 @@ public struct AppEnvironment: Sendable {
     /// with `-useFakes`, `flight-schedules` when `SCHEDULES_ENABLED` is on, else the fakes in debug builds
     /// and nothing in release builds.
     public var schedules: any ScheduleService = UnavailableScheduleService()
+    /// The traveller's own private flights (`private-flight`): the fake flight service with `-useFakes`, the
+    /// edge function in live builds.
+    public var privateFlights: any PrivateFlightService = UnavailablePrivateFlightService()
     /// Live flight links for the flight sheet's Share (`share-flight`); `FlightScreen` puts it in
     /// `\.flightSharing`. None (text only) unless a builder sets it.
     public var sharing: any FlightShareService = UnavailableFlightShareService()
@@ -140,6 +143,7 @@ public struct AppEnvironment: Sendable {
             .with(gates: FakeGateHistoryService())
             .withAlternates(FakeAlternateFlightsService(flights: flights))
             .withSchedules(FakeScheduleService())
+        env.privateFlights = flights
         env.nearby = FakeNearbyFlightsService()
         env.precipitation = FakePrecipitationService()
         env.sharing = FakeFlightShareService(now: now)
@@ -203,6 +207,7 @@ public struct AppEnvironment: Sendable {
             .withSchedules(schedules ? SupabaseScheduleService(backend: backend) : schedulesOff)
         env.precipitation = GeoMetPrecipitationService()
         env.nearby = radar ? SupabaseNearbyFlightsService(backend: backend) : UnavailableNearbyFlightsService()
+        env.privateFlights = SupabasePrivateFlightService(backend: backend)
         env.sharing = SupabaseFlightShareService(backend: backend)
         env.flightBrief = SupabaseFlightBriefService.isEnabled()
             ? SupabaseFlightBriefService(backend: backend) : UnavailableFlightBriefService()
@@ -332,7 +337,8 @@ public struct AppEnvironment: Sendable {
 
     @MainActor public func makeFlightDetailStore(id: Flight.ID, owner: UUID?) -> FlightDetailStore {
         let store = FlightDetailStore(id: id, flights: flights, airports: airports, history: detailHistory, insights: insights,
-                          security: security, gates: gates, faa: faa, cache: cache.scoped(for: owner), passes: passes.vault(for: owner),
+                          security: security, gates: gates, faa: faa, privateFlights: privateFlights,
+                          cache: cache.scoped(for: owner), passes: passes.vault(for: owner),
                           packs: cache.scoped(for: owner),
                           lookup: directory.lookup, simulatesWallet: simulatesWallet)
         store.connections = ConnectionStore(id: id, flights: flights, airports: airports, alternates: alternates,

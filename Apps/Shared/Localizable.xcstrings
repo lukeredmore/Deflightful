@@ -2,23 +2,110 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
-    "Countries": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Pays"}}}},
-    "Domestic / International": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Intérieurs / internationaux"}}}},
-    "Top route": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Trajet le plus fréquent"}}}},
-    "Top airport": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Aéroport le plus fréquenté"}}}},
-    "Top airline": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Compagnie la plus prise"}}}},
-    "Private flights": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Vols privés"}}}},
-    "%lld visits": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld passages"}}}},
-    "Worst delay": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Pire retard"}}}},
-    "Most time lost": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Temps perdu avec"}}}},
-    "Net arrival time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Bilan à l'arrivée"}}}},
-    "Canceled flights": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Vols annulés"}}}},
-    "Diverted flights": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Vols déroutés"}}}},
-    "Time on this type": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Temps sur ce type"}}}},
-    "Distance on this type": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Distance sur ce type"}}}},
-    "Most flown tail": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Avion le plus repris"}}}},
-    "Window / Middle / Aisle": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Hublot / milieu / couloir"}}}},
-    "Usual class": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Classe habituelle"}}}},
+    "Landed at %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Atterri à %@."}}}},
+    "Left %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Parti de %@."}}}},
+    "estimated arrival %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"arrivée estimée à %@"}}}},
+    "progress %lld percent": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"progression %lld pour cent"}}}},
+    "%@ %@ time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@, heure de %2$@"}}}},
+    "%@ landed in %@ around %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ a atterri à %2$@ vers %3$@."}}}},
+    "%@ landed in %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ a atterri à %2$@."}}}},
+    "%@ left": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%@ restant"}}}},
+    "%@ to %@ departs at %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ vers %2$@ part à %3$@."}}}},
+    "%@ to %@ is canceled.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ vers %2$@ est annulé."}}}},
+    "%@ to %@ is in the air and should land at %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ vers %2$@ est en vol et devrait atterrir à %3$@."}}}},
+    "%@ to %@ is in the air, with an estimated arrival at %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ vers %2$@ est en vol, arrivée estimée à %3$@."}}}},
+    "%@ to %@ is in the air.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ vers %2$@ est en vol."}}}},
+    "%@ to %@ today": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ vers %2$@ aujourd'hui"}}}},
+    "%@ to %@ was diverted.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ vers %2$@ a été dérouté."}}}},
+    "%@ to %@ was planned for %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@ vers %2$@ était prévu à %3$@."}}}},
+    "Arrives %@ at %@, estimated.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Arrivée à %1$@ à %2$@, estimée."}}}},
+    "Arrives %@ at %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Arrivée à %1$@ à %2$@."}}}},
+    "Canceled: %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Annulé : %@"}}}},
+    "Departs %@ at %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Départ de %1$@ à %2$@."}}}},
+    "Estimated arrival in": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Arrivée estimée dans"}}}},
+    "Landed at %@ around %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Atterri à %1$@ vers %2$@."}}}},
+    "Left %@ around %@.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Parti de %1$@ vers %2$@."}}}},
+    "est. %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"estim. %@"}}}},
+    "to %@, estimated arrival %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"vers %1$@, arrivée estimée à %2$@"}}}},
+    "Correct take-off": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Corriger le décollage"}}}},
+    "Correct landing": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Corriger l'atterrissage"}}}},
+    "around %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"vers %@"}}}},
+    "Live tracking is unavailable": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Suivi en direct indisponible"}}}},
+    "Tracking starts 1 hour before departure": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Suivi dès 1 heure avant le départ"}}}},
+    "Not seen yet": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Pas encore vu"}}}},
+    "Took off around %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Décollage vers %@"}}}},
+    "Took off at %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Décollage à %@"}}}},
+    "Last seen %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Vu à %@"}}}},
+    "Landed around %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Atterrissage vers %@"}}}},
+    "Landed at %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Atterrissage à %@"}}}},
+    "This aircraft is not tracked live": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Cet avion n'est pas suivi en direct"}}}},
+    "I took off": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"J'ai décollé"}}}},
+    "I landed": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"J'ai atterri"}}}},
+    "Flight canceled": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Vol annulé"}}}},
+    "Took off": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"A décollé"}}}},
+    "Around": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Environ"}}}},
+    "Mark this flight as canceled?": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Indiquer que ce vol est annulé ?"}}}},
+    "This can't be undone.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"C'est définitif."}}}},
+    "Only for a flight you are on. Only you can see it.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Réservé à un vol que tu prends. Toi seul le vois."}}}},
+    "Add my flight": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Ajouter mon vol"}}}},
+    "Enter the registration, like F-HTYM": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Saisis l'immatriculation, par exemple F-HTYM"}}}},
+    "Choose the departure airport": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Choisis l'aéroport de départ"}}}},
+    "Choose the arrival airport": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Choisis l'aéroport d'arrivée"}}}},
+    "Choose two different airports": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Choisis deux aéroports différents"}}}},
+    "Departure must be within 30 days": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Le départ doit être dans les 30 jours"}}}},
+    "Arrival must be after departure": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"L'arrivée doit suivre le départ"}}}},
+    "Arrival must be within 24 hours of departure": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"L'arrivée doit être dans les 24 heures après le départ"}}}},
+    "You are offline. Your flight is not added yet.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Tu es hors ligne. Le vol n'est pas encore ajouté."}}}},
+    "You already have this flight": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Tu as déjà ce vol"}}}},
+    "You have added 10 private flights in 30 days": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Tu as ajouté 10 vols privés en 30 jours"}}}},
+    "This flight can no longer be changed": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Ce vol ne peut plus être modifié"}}}},
+    "Departure, local time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Départ, heure locale"}}}},
+    "Arrival, local time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Arrivée, heure locale"}}}},
+    "Arrival (optional)": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Arrivée (facultatif)"}}}},
+    "Aircraft (optional)": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Avion (facultatif)"}}}},
+    "Remove arrival": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Retirer l'arrivée"}}}},
+    "Late Arrivals by Year": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Retards par année"}}}},
+    "Made Up in the Air": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Rattrapé en vol"}}}},
+    "Records": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Records"}}}},
+    "landed on time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"arrivés à l'heure"}}}},
+    "%lld of %lld flights that left late": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$lld vols sur %2$lld partis en retard"}}}},
+    "Average won back": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Temps regagné en moyenne"}}}},
+    "Best recovery": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Meilleur rattrapage"}}}},
+    "Earliest arrival": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Plus grosse avance"}}}},
+    "Longest run without a late arrival": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Plus longue série sans retard"}}}},
+    "First flight on each type": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Premier vol par modèle"}}}},
+    "Other": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Autres"}}}},
+    "late": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"de retard"}}}},
+    "early": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"d'avance"}}}},
+    "on time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"à l'heure"}}}},
+    "net arrival time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"bilan à l'arrivée"}}}},
+    "late departures": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"départs en retard"}}}},
+    "late arrivals": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"arrivées en retard"}}}},
+    "total": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"au total"}}}},
+    "Flown again": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Déjà repris"}}}},
+    "Return trips": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Retours à bord"}}}},
+    "%lld years": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld ans"}}}},
+    "%lld months": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld mois"}}}},
+    "%lld times": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld fois"}}}},
+    "1 time": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"1 fois"}}}},
+    "%@ old": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%@"}}}},
+    "%@s": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Ann. %@"}}}},
+    "%@ hours": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%@ heures"}}}},
+    "1 minute": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"1 minute"}}}},
+    "%lld minutes": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld minutes"}}}},
+    " total aircraft": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":" modèles d'avions"}}}},
+    " aircraft": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":" modèle d'avion"}}}},
+    "Time flown": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Durée"}}}},
+    "PRIVATE": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"PRIVÉ"}}}},
+    "Business jet": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Jet d'affaires"}}}},
+    "tails": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"appareils"}}}},
+    "years": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"années"}}}},
+    "routes": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"trajets"}}}},
+    "Number %lld, %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Numéro %1$lld, %2$@"}}}},
+    "%@ spent waiting on late arrivals.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%@ perdues à attendre des arrivées en retard."}}}},
+    "Longest wait: %@ late": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Plus longue attente : %@ de retard"}}}},
+    "%lld departures with times": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld départs avec horaires"}}}},
+    "%@, %@ lost, %lld of %lld flights late": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%1$@, %2$@ de retard, %3$lld vols sur %4$lld"}}}},
     "Premium Economy": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Économie premium"}}}},
     "%lld ILS outages": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld pannes d'ILS"}}}},
     "%lld runway closures": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%lld pistes fermées"}}}},
@@ -1173,7 +1260,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "15 min de retard"
+            "value": "+15 min"
           }
         }
       }
@@ -1253,7 +1340,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "30 min de retard"
+            "value": "+30 min"
           }
         }
       }
@@ -1283,7 +1370,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "45 min+ de retard"
+            "value": "+45 min"
           }
         }
       }
@@ -9753,7 +9840,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "À venir"
+            "value": "Vue vers l'avant"
           }
         }
       }
@@ -10593,7 +10680,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avions les plus récents"
+            "value": "Avion le plus récent"
           }
         }
       }
@@ -11703,7 +11790,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avions les plus anciens"
+            "value": "Avion le plus ancien"
           }
         }
       }

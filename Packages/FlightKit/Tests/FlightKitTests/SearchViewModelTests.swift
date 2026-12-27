@@ -44,6 +44,41 @@ import FlightImportKit
         #expect(ResultRow.accessibility(.idle, ident: "AF84") == "Add AF 84 to My Flights")
     }
 
+    /// The "Private flight" row: with the field empty and for a registration. N12345 also reads as flight 2345
+    /// of an airline N1, so the row stands beside that result.
+    @Test(arguments: ["", "  ", "F-HTYM", "f-htym", "N628TS", "N12345", " n1 ", "N4AB"])
+    func aRegistrationOffersAPrivateFlight(_ text: String) {
+        #expect(SearchView.offersPrivateFlight(text))
+    }
+
+    @Test(arguments: ["AF84", "af 84", "N", "N0123", "N123456", "NK123", "paris", "SFO-CDG", "Paris Rome"])
+    func otherTextOffersNoPrivateFlight(_ text: String) {
+        #expect(!SearchView.offersPrivateFlight(text))
+    }
+
+    /// N12345 is an aircraft, not flight 2345 of an airline "N1".
+    @Test func aPrivateFlightHasNoAirlineInTheResults() {
+        let own = Flight(providerId: "private:1", ident: "N12345", originIcao: "KSFO", destinationIcao: "KTEB", ownerId: UUID())
+        #expect(ResultRow.airline(of: .live(own)) == nil)
+        #expect(ResultRow.spoken(.live(own), from: "San Francisco", to: "Teterboro").hasPrefix("N12345, "))
+        var line = own
+        line.ownerId = nil; line.ident = "AF84"
+        #expect(ResultRow.airline(of: .live(line))?.code == "AF")
+        #expect(ResultRow.airline(of: .planned(Self.late))?.key == "AFR")
+    }
+
+    /// The traveller's own private flight among the suggestions: found by its registration, whole, never
+    /// offered as a flight number to look up.
+    @Test func aFollowedPrivateFlightIsSuggestedByItsRegistration() throws {
+        let own = KnownFlight(Flight(providerId: "private:1", ident: "N628TS", originIcao: "KSFO", destinationIcao: "KTEB",
+                                     registration: "N628TS", ownerId: UUID()))
+        #expect(own.isPrivate)
+        let found = SearchSuggester.bundled().suggest("N628", known: [own]).groups.flatMap(\.items)
+        #expect(found.contains(.mine(own)))
+        #expect(!found.contains { if case .flight(_, .some) = $0 { true } else { false } })
+        #expect(SearchSuggestionRow.line(.mine(own), lookup: { _ in nil }).title == "N628TS")
+    }
+
     @Test func theEmptyFieldOffersTodayTomorrowAndFrequentRoutes() {
         let paris = Airport(id: "LFPG", iata: "CDG", name: "Charles de Gaulle", city: "Paris", country: "FR",
                             lat: 49, lon: 2.5, tz: "Europe/Paris")

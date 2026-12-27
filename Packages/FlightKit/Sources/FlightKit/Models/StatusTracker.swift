@@ -67,6 +67,7 @@ public enum StatusTracker {
     /// The ICAO code of the airline that flew `f`: its airline (name or code) when the reference list knows
     /// it, else the flight number's designator.
     static func airline(of f: PastFlight, reference: ReferenceData) -> String? {
+        if f.isPrivate { return nil }
         if let a = f.airline, let hit = reference.airline(a) { return hit.id }
         return reference.airline(ident: f.ident)?.id
     }

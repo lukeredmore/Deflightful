@@ -65,6 +65,40 @@ struct WidgetSnapshotTests {
         }
     }
 
+    /// N628TS before departure, in the air with an estimated arrival, and landed, on a 12 hour clock (the longest).
+    var jets: [FlightWidgetDisplay] {
+        func jet(_ status: FlightStatus, out: Double, off: Double? = nil, on: Double? = nil, estimated: Bool = false) -> FlightWidgetDisplay {
+            func at(_ h: Double) -> Date { now.addingTimeInterval(h * 3600) }
+            return FlightWidgetDisplay(WidgetFlight(
+                id: UUID(), ident: "N628TS", origin: WidgetAirport(code: "LFPB", city: "Paris", timeZone: "Europe/Paris"),
+                destination: WidgetAirport(code: "KTEB", city: "Teterboro", timeZone: "America/New_York"),
+                scheduledOut: at(out), scheduledIn: estimated ? nil : at(out + 8), bestOut: at(off ?? out), bestIn: at(on ?? out + 8),
+                status: status, isPrivate: true, actualOff: off.map(at), actualOn: on.map(at)), at: now, twelveHour: true)
+        }
+        return [jet(.scheduled, out: 2.5), jet(.enRoute, out: -3, off: -2.7, estimated: true),
+                jet(.landed, out: -8.6, off: -8.4, on: -0.5)]
+    }
+
+    @Test func privateFlight() throws {
+        let d = jets
+        try render("private") {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 16) { ForEach(0..<3) { i in tile(170, 170) { NextFlightRingView(d[i]) } } }
+                HStack(spacing: 16) { ForEach(0..<3) { i in tile(170, 170) { NextFlightSmallView(d[i]) } } }
+                ForEach(0..<3) { i in tile(364, 170) { NextFlightMediumView(d[i]) } }
+                tile(364, 382) { UpcomingFlightsLargeView(d, linked: false) }
+                ForEach(0..<3) { i in
+                    HStack(spacing: 16) {
+                        NextFlightRectangularView(d[i]).frame(width: 170, height: 76)
+                        NextFlightCircularView(d[i]).frame(width: 76, height: 76)
+                        NextFlightInlineView(d[i])
+                    }
+                }
+            }
+            .environment(\.activityFrozenClock, true)
+        }
+    }
+
     @Test func lockScreen() throws {
         let d = displays
         try render("lockscreen") {

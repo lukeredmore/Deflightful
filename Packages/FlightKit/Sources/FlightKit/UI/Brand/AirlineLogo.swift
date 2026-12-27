@@ -560,6 +560,25 @@ struct AirlineMark: View {
     }
 }
 
+/// A private flight's mark: a plain plane in a circle, no airline.
+struct PrivateFlightMark: View {
+    var size: CGFloat
+    var decorative: Bool = false
+
+    var body: some View {
+        Circle()
+            .fill(Theme.pill)
+            .overlay {
+                Image(systemName: "airplane")
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(Theme.secondary)
+            }
+            .frame(width: size, height: size)
+            .accessibilityHidden(decorative)
+            .accessibilityLabel("Private flight")
+    }
+}
+
 /// A past flight's mark: its airline's, or for a private flight a plain plane in a circle.
 struct PastFlightMark: View {
     var flight: PastFlight
@@ -569,17 +588,7 @@ struct PastFlightMark: View {
 
     var body: some View {
         if flight.isPrivate {
-            let side = size ?? scaled
-            Circle()
-                .fill(Theme.pill)
-                .overlay {
-                    Image(systemName: "airplane")
-                        .font(.system(size: side * 0.42, weight: .semibold))
-                        .foregroundStyle(Theme.secondary)
-                }
-                .frame(width: side, height: side)
-                .accessibilityHidden(decorative)
-                .accessibilityLabel("Private flight")
+            PrivateFlightMark(size: size ?? scaled, decorative: decorative)
         } else {
             AirlineMark(code: TravelFacts.airlineCode(ident: flight.ident), key: flight.airline ?? flight.ident,
                         size: size, decorative: decorative)

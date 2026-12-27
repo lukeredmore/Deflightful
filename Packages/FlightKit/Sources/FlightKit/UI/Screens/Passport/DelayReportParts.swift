@@ -235,8 +235,7 @@ struct AirlineLossBar: View {
             .frame(height: 8)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name(line.key)), \(DelayFacts.spoken(line.minutes)) lost, "
-                            + "\(line.share.late) of \(line.share.of) flights late")
+        .accessibilityLabel("\(name(line.key)), \(DelayFacts.spoken(line.minutes)) lost, \(line.share.late) of \(line.share.of) flights late")
     }
 
     private var legend: some View {
@@ -251,9 +250,10 @@ struct AirlineLossBar: View {
         .accessibilityHidden(true)
     }
 
-    /// "3h 00m", "52m".
+    /// "3h 00m", "52m"; "3h 5min" in French.
     static func lost(_ minutes: Int) -> String {
-        minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(String(format: "%02d", minutes % 60))m"
+        guard Format.englishUI else { return Format.minutes(minutes) }
+        return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(String(format: "%02d", minutes % 60))m"
     }
 
     /// How far the worst airline's fin may stand above its block, into the room beside the figure.
@@ -293,6 +293,30 @@ struct ShareBarRow<Leading: View>: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(accessibility), \(share.percent) percent, \(share.late) of \(share.of)")
+    }
+}
+
+/// A label on the left and its figure on the right; the figure goes under when the two do not fit.
+struct StatRow: View {
+    var label: String
+    var value: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) { name.lineLimit(1); Spacer(minLength: 0); figure.lineLimit(1) }
+            VStack(alignment: .leading, spacing: 2) { name; figure }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .scaledPadding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        Text(ui: label).scaledFont(16, weight: .medium).foregroundStyle(Theme.primary)
+    }
+
+    private var figure: some View {
+        Text(verbatim: value).scaledFont(16).monospacedDigit().foregroundStyle(Theme.secondary)
     }
 }
 
@@ -343,8 +367,8 @@ struct ReportSection<Content: View>: View {
             Spacer(minLength: 8)
             ShareLink(item: SectionSnapshot(source: SectionRenderer(page: { AnyView(card) }, scale: max(displayScale, 2))),
                       subject: Text("Soma Flight"),
-                      message: Text("\(title), from my Soma Flight Delay Report"),
-                      preview: SharePreview("Soma Flight: \(title)", image: Image(systemName: "square.and.arrow.up"))) {
+                      message: Text("\(UIText.localized(title)), from my Soma Flight Delay Report"),
+                      preview: SharePreview("Soma Flight: \(UIText.localized(title))", image: Image(systemName: "square.and.arrow.up"))) {
                 Label("Share", systemImage: "square.and.arrow.up")
                     .scaledFont(15, weight: .semibold)
                     .foregroundStyle(Theme.primary)
@@ -354,7 +378,7 @@ struct ReportSection<Content: View>: View {
                     .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Share \(title)")
+            .accessibilityLabel("Share \(UIText.localized(title))")
         }
     }
 

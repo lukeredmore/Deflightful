@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The Delay Report, opened from the delays card. A red hero (the share of flights that arrived late, the
 /// hours lost on a split-flap board, the longest wait on a dot-matrix strip, the airlines that lost the
-/// most time), then the sections on a dark ground: my performance, airlines, airports and every late
-/// arrival. Each section shares itself as an image; the top bar's share hands over the hero. The figures
+/// most time), then the sections on a dark ground: my performance, late arrivals by year, the
+/// delays made up in the air, the records, airlines, airports and every late arrival. Each section shares itself as an image; the top bar's share hands over the hero. The figures
 /// are `DelayReport`'s (definitions there); the year chips filter all of them.
 struct DelayStatsView: View {
     @Bindable var store: PassportStore
@@ -105,7 +105,7 @@ struct DelayReportHero: View {
                 .foregroundStyle(DelayInk.soft)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(DelayFacts.spoken(report.lostMinutes)) spent waiting on late arrivals. "
+        .accessibilityLabel(Format.words("\(DelayFacts.spoken(report.lostMinutes)) spent waiting on late arrivals.") + " "
                             + DelayFacts.averageLine(report.averageLateMinutes, late: report.lateArrivals.late))
     }
 
@@ -116,11 +116,12 @@ struct DelayReportHero: View {
             Text("Longest wait")
                 .scaledFont(24, weight: .bold)
                 .foregroundStyle(.white)
-            LEDStrip(parts: [DelayFacts.led(worst.minutes), f.isPrivate ? "PRIVATE" : f.ident.uppercased(), route])
+            LEDStrip(parts: [DelayFacts.led(worst.minutes), f.isPrivate ? UIText.localized("PRIVATE") : f.ident.uppercased(), route])
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Longest wait: \(DelayFacts.spoken(worst.minutes)) late, \(Format.ident(f)), "
-                            + "\(lookup(f.originIcao)?.city ?? f.originIcao) to \(lookup(f.destinationIcao)?.city ?? f.destinationIcao)")
+        .accessibilityLabel(Format.words("Longest wait: \(DelayFacts.spoken(worst.minutes)) late") + ", "
+                            + UIText.localized(Format.ident(f)) + ", "
+                            + Format.words("\(lookup(f.originIcao)?.city ?? f.originIcao) to \(lookup(f.destinationIcao)?.city ?? f.destinationIcao)"))
     }
 
     private var worstAirline: some View {
@@ -144,6 +145,7 @@ struct DelayReportSections: View {
     @State private var moreAirlines = false
     @State private var moreAirports = false
     @State private var moreDelays = false
+    @State private var moreYears = false
     @Environment(\.reference) private var reference
 
     static let shown = 5
@@ -151,6 +153,16 @@ struct DelayReportSections: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ReportSection(title: "My Performance") { performance }
+            // One year has nothing to compare with.
+            if report.years.count > 1 {
+                ReportSection(title: "Late Arrivals by Year") { years(expanded: moreYears) }
+            }
+            if let recovery = report.recovery {
+                ReportSection(title: "Made Up in the Air") { madeUp(recovery) }
+            }
+            if report.earliest != nil || report.longestRun > 1 {
+                ReportSection(title: "Records") { records }
+            }
             ReportSection(title: "Airline Performance") { airlines(expanded: moreAirlines) }
             ReportSection(title: "Airport Performance") { airports(expanded: moreAirports) }
             ReportSection(title: "Arrival Delays") { delays(expanded: moreDelays) }
@@ -186,10 +198,49 @@ struct DelayReportSections: View {
                             .frame(minWidth: 44, alignment: .trailing)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(b.title): \(report.percent(b)) percent, \(report.count(b)) flights")
+                    .accessibilityLabel(Text(verbatim: "\(UIText.localized(b.title)): \(report.percent(b))%, \(DelayFacts.flights(report.count(b)))"))
                 }
             }
         }
+    }
+
+    // MARK: Years, catching up, records
+
+    private func years(expanded: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(expanded ? report.years : Array(report.years.prefix(Self.shown))) { y in
+                ShareBarRow(title: String(y.year), share: y.share, accessibility: String(y.year)) { EmptyView() }
+            }
+            if report.years.count > Self.shown { ShowMoreButton(expanded: $moreYears, noun: "years", limit: Self.shown) }
+        }
+    }
+
+    private func madeUp(_ r: DelayReport.Recovery) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            BigFigure(value: "\(r.share.percent)%", unit: "landed on time",
+                      caption: Format.words("\(r.share.late) of \(r.share.of) flights that left late"))
+            VStack(spacing: 0) {
+                StatRow(label: "Average won back", value: Format.minutes(r.averageMinutes))
+                StatRow(label: "Best recovery", value: record(r.best))
+            }
+        }
+    }
+
+    private var records: some View {
+        VStack(spacing: 0) {
+            if let early = report.earliest {
+                StatRow(label: "Earliest arrival", value: "\(DelayFacts.name(early.flight, reference: reference)), "
+                        + Format.words("\(Format.minutes(early.minutes)) early"))
+            }
+            if report.longestRun > 1 {
+                StatRow(label: "Longest run without a late arrival", value: DelayFacts.flights(report.longestRun))
+            }
+        }
+    }
+
+    /// "AF 84, 38m".
+    private func record(_ l: DelayReport.Late) -> String {
+        "\(DelayFacts.name(l.flight, reference: reference)), \(Format.minutes(l.minutes))"
     }
 
     // MARK: Airlines
@@ -217,7 +268,7 @@ struct DelayReportSections: View {
         VStack(alignment: .leading, spacing: 16) {
             BigFigure(value: report.lateDepartures.of == 0 ? "None" : "\(report.lateDepartures.percent)%",
                       unit: "late departures",
-                      caption: report.lateDepartures.of == 0 ? nil : "\(report.lateDepartures.of) departures with times")
+                      caption: report.lateDepartures.of == 0 ? nil : Format.words("\(report.lateDepartures.of) departures with times"))
             let rows = expanded ? report.airports : Array(report.airports.prefix(Self.shown))
             ForEach(rows) { row in
                 let airport = lookup(row.key)
@@ -335,8 +386,8 @@ struct LateArrivalRow: View {
         }
         .scaledPadding(.vertical, 8)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Format.ident(f)), \(DelayFacts.spoken(late.minutes)) late, "
-                            + "\(origin?.city ?? f.originIcao) to \(destination?.city ?? f.destinationIcao), \(day)")
+        .accessibilityLabel(UIText.localized(Format.ident(f)) + ", " + Format.words("\(DelayFacts.spoken(late.minutes)) late") + ", "
+                            + Format.words("\(origin?.city ?? f.originIcao) to \(destination?.city ?? f.destinationIcao)") + ", " + day)
     }
 
     private var mark: some View {
@@ -345,7 +396,7 @@ struct LateArrivalRow: View {
     }
 
     private var ident: some View {
-        Text(Format.ident(late.flight)).scaledFont(15, weight: .semibold).foregroundStyle(Theme.primary)
+        Text(ui: Format.ident(late.flight)).scaledFont(15, weight: .semibold).foregroundStyle(Theme.primary)
             .lineLimit(1).fixedSize()
     }
 
@@ -366,8 +417,14 @@ enum DelayFacts {
         "None of these flights has an arrival time yet",
         "Based on %lld of %lld flights with arrival times.", "Based on %lld of 1 flight with arrival times.",
         "1 has none.", "%lld have none.", "%lld canceled and %lld diverted.", "%lld canceled.", "%lld diverted.",
-        "Late means any minute after schedule.",
+        "Late means any minute after schedule.", "%lld of %lld flights that left late",
     ]
+
+    /// A flight's number, its airline when an import has no number, or "Private".
+    static func name(_ f: PastFlight, reference: ReferenceData) -> String {
+        if f.ident.isEmpty, let key = f.airline, !key.isEmpty { return reference.airline(key)?.name ?? key }
+        return UIText.localized(Format.ident(f))
+    }
 
     /// "21 of 47 flights": those with an arrival time (`basis` says what late means and what is left out).
     static func shareLine(_ s: DelayReport.Share) -> String {
@@ -384,7 +441,7 @@ enum DelayFacts {
     static func board(_ minutes: Int) -> (value: String, unit: String) {
         if minutes >= 60 {
             let h = minutes / 60
-            return ("\(h)", h == 1 ? "HR" : "HRS")
+            return ("\(h)", UIText.localized(h == 1 ? "HR" : "HRS"))
         }
         return ("\(minutes)", "MIN")
     }
@@ -413,15 +470,15 @@ enum DelayFacts {
     /// "7 hours 25 minutes", "1 minute".
     static func spoken(_ minutes: Int) -> String {
         let h = minutes / 60, m = minutes % 60
-        let hp = h == 1 ? "1 hour" : "\(h) hours"
-        let mp = m == 1 ? "1 minute" : "\(m) minutes"
+        let hp = h == 1 ? Format.words("1 hour") : Format.words("\(String(h)) hours")
+        let mp = m == 1 ? Format.words("1 minute") : Format.words("\(m) minutes")
         if h == 0 { return mp }
         return m == 0 ? hp : "\(hp) \(mp)"
     }
 
     /// The net arrival time as the big figure: "5m" "late", "12m" "early", "0m" "on time".
     static func net(_ minutes: Int) -> (value: String, unit: String) {
-        if minutes == 0 { return ("0m", "on time") }
+        if minutes == 0 { return (Format.englishUI ? "0m" : "0 min", "on time") }
         return (Format.minutes(abs(minutes)), minutes > 0 ? "late" : "early")
     }
 

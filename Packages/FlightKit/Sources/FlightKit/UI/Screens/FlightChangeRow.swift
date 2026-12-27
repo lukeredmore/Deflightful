@@ -10,7 +10,7 @@ struct FlightChangeRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let number = Format.ident(flight.ident)
+        let number = flight.displayIdent
         let route = ScreenFormat.route(origin?.city ?? flight.originCode, destination?.city ?? flight.destinationCode)
         let day = MyFlightRow.day(flight, origin: origin)
         let departure = DetailFacts.bestOut(flight).map { Format.airportClock($0, origin, units.clock) }

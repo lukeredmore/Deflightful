@@ -61,12 +61,21 @@ extension View {
 }
 
 extension FlightActivityDisplay {
-    /// Grey once the card is outdated: an old delay colour must not look like live news (E14).
-    var levelColor: Color { staleNote != nil ? ActivityPalette.secondary : ActivityPalette.color(level) }
+    /// Grey once the card is outdated: an old delay colour must not look like live news (E14). Grey too for a
+    /// private flight: green would say it is on time, which nobody knows.
+    public var levelColor: Color {
+        staleNote != nil || (isPrivate && level == .onTime) ? ActivityPalette.secondary : ActivityPalette.color(level)
+    }
+    /// The Dynamic Island's edge.
+    public var keylineColor: Color {
+        phase == .landed ? ActivityPalette.onTime : isPrivate ? levelColor : ActivityPalette.color(level)
+    }
+    /// The check or "+25" pill: about a schedule, so a private flight only has the canceled one.
+    public var showsDelayPill: Bool { !isPrivate || level != .onTime }
     /// Status text: white when on time, as on the flight card, else the level colour (red when canceled).
     var statusColor: Color { level == .onTime ? ActivityPalette.primary : levelColor }
     /// The bar: white when on time (the flight card's look), else the level colour.
-    var barColor: Color { level == .onTime ? ActivityPalette.primary : levelColor }
+    public var barColor: Color { level == .onTime ? ActivityPalette.primary : levelColor }
 }
 
 // MARK: - Lock screen
@@ -97,14 +106,16 @@ public struct FlightActivityLockScreenView: View {
                                   alignment: .trailing)
                     .accessibilityLabel(display.spokenEnd(departure: false))
             }
-            HStack {
-                Text(ui: display.originGate)
-                Spacer()
-                Text(ui: display.destinationGate)
+            if !display.isPrivate {
+                HStack {
+                    Text(ui: display.originGate)
+                    Spacer()
+                    Text(ui: display.destinationGate)
+                }
+                .activityFont(13, relativeTo: .footnote)
+                .foregroundStyle(ActivityPalette.secondary)
+                .accessibilityHidden(true) // read with each end
             }
-            .activityFont(13, relativeTo: .footnote)
-            .foregroundStyle(ActivityPalette.secondary)
-            .accessibilityHidden(true) // read with each end
             if let note = display.staleNote {
                 Label { Text(ui: note) } icon: { Image(systemName: "clock.badge.exclamationmark") }
                     .activityFont(13, relativeTo: .footnote)
@@ -301,13 +312,15 @@ public struct FlightActivityExpandedBottom: View {
     public var body: some View {
         VStack(spacing: 6) {
             FlightActivityProgress(display: display)
-            HStack {
-                Text(ui: display.originGate)
-                Spacer()
-                Text(ui: display.destinationGate)
+            if !display.isPrivate {
+                HStack {
+                    Text(ui: display.originGate)
+                    Spacer()
+                    Text(ui: display.destinationGate)
+                }
+                .activityFont(13, relativeTo: .footnote)
+                .foregroundStyle(ActivityPalette.secondary)
             }
-            .activityFont(13, relativeTo: .footnote)
-            .foregroundStyle(ActivityPalette.secondary)
         }
         .padding(.horizontal, 6)
     }

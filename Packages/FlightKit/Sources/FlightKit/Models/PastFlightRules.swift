@@ -50,6 +50,18 @@ public enum PastFlightRules {
         return t.wholeMatch(of: /[A-Z0-9]{2,3}[0-9]{1,5}[A-Z]?/) != nil ? .some(t) : nil
     }
 
+    /// True when `s` reads as an aircraft registration ("F-HTYM", "N628TS") and not as a flight number
+    /// ("AF84") or a route ("SFO-CDG"). Any case.
+    public static func looksLikeRegistration(_ s: String) -> Bool {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !t.isEmpty else { return false }
+        let shaped = t.wholeMatch(of: /[A-Z0-9]{1,2}-[A-Z0-9]{3,5}/) != nil
+            || t.wholeMatch(of: /N[1-9][0-9]{0,4}[A-Z]{0,2}/) != nil
+        guard shaped else { return false }
+        if case .ident = FlightQuery.parse(t, date: .distantPast) { return false }
+        return true
+    }
+
     /// An ICAO aircraft type designator ("B738"), upper cased. `.some(nil)` for empty input, nil when invalid.
     public static func aircraftType(_ s: String) -> String?? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()

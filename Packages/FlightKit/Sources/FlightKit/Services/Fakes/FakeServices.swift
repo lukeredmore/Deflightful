@@ -97,7 +97,7 @@ private func normalized(_ code: String) -> String { code.trimmingCharacters(in: 
 
 // MARK: - FlightService
 
-public actor FakeFlightService: FlightService {
+public actor FakeFlightService: FlightService, PrivateFlightService {
     #if DEBUG
     private var scenario = FlightQualityScenario.normal
     private let staleAt = Date.now.addingTimeInterval(-4 * 3600)
@@ -116,6 +116,10 @@ public actor FakeFlightService: FlightService {
     private var followedIDs: [Flight.ID] = []
     private var notify: [Flight.ID: Bool] = [:]
     private var details: [Flight.ID: FollowDetails] = [:]
+    /// Private flights: their track rows, and how many aircraft were added (the monthly limit counts adds, not
+    /// what is left).
+    private var tracks: [Flight.ID: PrivateTrack] = [:]
+    private var privateAdds = 0
     private let airports: [Airport]
     private let hub = UpdateHub()
 
@@ -153,6 +157,12 @@ public actor FakeFlightService: FlightService {
         if let error = scenario.writeError { throw error }
         #endif
         try check()
+    }
+
+    fileprivate func airport(_ code: String) -> Airport? {
+        let c = normalized(code)
+        // The fake seed first, then any airport of the bundled list (a private flight can use any of them).
+        return airports.first { $0.id == c || $0.iata == c } ?? AirportDirectory.bundled().airport(c)
     }
 
     private func matches(_ code: String, icao: String, iata: String?) -> Bool {
@@ -279,6 +289,166 @@ public actor FakeFlightService: FlightService {
 
     public nonisolated func updates(for ids: [Flight.ID]) -> AsyncStream<Flight> {
         hub.stream(for: ids)
+    }
+}
+
+// MARK: - PrivateFlightService
+
+/// The server's rules for a private flight, for what the screens can show (`private-flight`): the flight is
+/// followed and owned, a missing arrival is estimated from the distance, the actions set their times and the
+/// track's sources, three follows is the limit, ten new aircraft in 30 days is the other, and a flight that has
+/// left cannot be edited. A bad field answers like the server's 400 `invalid_request`: `.providerUnavailable`.
+extension FakeFlightService {
+    /// The signed-in user of the fakes owns every private flight.
+    private static let owner = UUID(uuidString: "5a1e0000-0000-4000-8000-000000000001")!
+    private static let freeFollows = 3
+    private static let monthlyAdds = 10
+
+    private struct Plan {
+        var registration: String, origin: Airport, destination: Airport
+        var out: Date, scheduledIn: Date?, estimatedIn: Date?, type: String?
+    }
+
+    /// Capitals; a country letter then four letters gets its hyphen (`FHTYM` is `F-HTYM`).
+    private static func cleanRegistration(_ raw: String) -> String? {
+        let s = raw.trimmingCharacters(in: .whitespaces).uppercased()
+        guard s.wholeMatch(of: /[A-Z0-9][A-Z0-9-]{0,8}[A-Z0-9]/) != nil else { return nil }
+        return s.wholeMatch(of: /[FGDCI][A-Z]{4}/) != nil ? "\(s.prefix(1))-\(s.dropFirst())" : s
+    }
+
+    private func plan(_ d: PrivateFlightDraft) throws(APIError) -> Plan {
+        guard let registration = Self.cleanRegistration(d.registration) else { throw .providerUnavailable }
+        let ahead = d.departure.timeIntervalSinceNow
+        guard ahead >= -12 * 3600, ahead <= 30 * 86400 else { throw .outOfWindow }
+        if let arrival = d.arrival, arrival <= d.departure || arrival.timeIntervalSince(d.departure) > 24 * 3600 {
+            throw .providerUnavailable
+        }
+        guard let origin = airport(d.origin), let destination = airport(d.destination), origin.id != destination.id else {
+            throw .providerUnavailable
+        }
+        var estimated: Date?
+        if d.arrival == nil {
+            let km = distanceKm(CLLocationCoordinate2D(latitude: origin.lat, longitude: origin.lon),
+                                CLLocationCoordinate2D(latitude: destination.lat, longitude: destination.lon))
+            estimated = d.departure.addingTimeInterval(Double(Int((km / 750 * 60).rounded()) + 20) * 60)
+        }
+        return Plan(registration: registration, origin: origin, destination: destination, out: d.departure,
+                    scheduledIn: d.arrival, estimatedIn: estimated, type: d.aircraftType?.uppercased())
+    }
+
+    /// Whether a flight has not finished: the ones a new flight of the same aircraft can be a twin of.
+    private func unfinished(_ f: Flight) -> Bool { ![.arrived, .landed, .canceled, .diverted].contains(f.status) }
+
+    private func twin(of registration: String, near out: Date, except id: Flight.ID? = nil) -> Flight? {
+        pool.values.filter {
+            $0.isPrivate && $0.id != id && $0.registration == registration && unfinished($0)
+                && abs(($0.scheduledOut ?? .distantFuture).timeIntervalSince(out)) <= 2 * 3600
+        }.min { ($0.scheduledOut ?? .distantFuture) < ($1.scheduledOut ?? .distantFuture) }
+    }
+
+    private func ownFlight(_ id: Flight.ID) throws(APIError) -> Flight {
+        guard let f = pool[id], f.isPrivate else { throw .notFound }
+        return f
+    }
+
+    private func apply(_ plan: Plan, to f: inout Flight) {
+        f.ident = plan.registration; f.registration = plan.registration; f.aircraftType = plan.type
+        f.originIcao = plan.origin.id; f.originIata = plan.origin.iata
+        f.destinationIcao = plan.destination.id; f.destinationIata = plan.destination.iata
+        f.scheduledOut = plan.out; f.scheduledIn = plan.scheduledIn; f.estimatedIn = plan.estimatedIn
+        f.updatedAt = .now
+    }
+
+    public func add(_ draft: PrivateFlightDraft) async throws(APIError) -> Flight {
+        try checkSave()
+        let plan = try plan(draft)
+        if let existing = twin(of: plan.registration, near: plan.out) { return existing }
+        guard privateAdds < Self.monthlyAdds else { throw .privateFlightMonthlyLimit }
+        guard followedIDs.count < Self.freeFollows else { throw .planLimit }
+        let id = UUID()
+        var flight = Flight(id: id, providerId: "private:\(id.uuidString.lowercased())", ident: plan.registration,
+                            originIcao: plan.origin.id, destinationIcao: plan.destination.id, ownerId: Self.owner)
+        apply(plan, to: &flight)
+        pool[id] = flight
+        followedIDs.append(id)
+        tracks[id] = PrivateTrack(state: .waiting)
+        privateAdds += 1
+        hub.emit(flight)
+        return flight
+    }
+
+    public func edit(_ id: Flight.ID, _ draft: PrivateFlightDraft) async throws(APIError) -> Flight {
+        try checkSave()
+        var flight = try ownFlight(id)
+        // Said before the fields are checked, as the server does.
+        guard flight.actualOff == nil, [.scheduled, .departed, .unknown].contains(flight.status) else {
+            throw .privateFlightTooLate
+        }
+        let plan = try plan(draft)
+        if twin(of: plan.registration, near: plan.out, except: id) != nil { throw .privateFlightDuplicate }
+        let otherAircraft = flight.registration != plan.registration
+        if otherAircraft {
+            guard privateAdds < Self.monthlyAdds else { throw .privateFlightMonthlyLimit }
+            privateAdds += 1
+            flight.position = nil
+            tracks[id] = PrivateTrack(state: .waiting)
+        }
+        apply(plan, to: &flight)
+        pool[id] = flight
+        hub.emit(flight)
+        return flight
+    }
+
+    public func perform(_ action: PrivateFlightAction, on id: Flight.ID) async throws(APIError) -> Flight {
+        try checkSave()
+        var flight = try ownFlight(id)
+        let before = [FlightStatus.scheduled, .departed, .unknown]
+        var track = tracks[id] ?? PrivateTrack(state: .waiting)
+        switch action {
+        case .canceled:
+            guard flight.actualOff == nil, before.contains(flight.status) else { throw .privateFlightTooLate }
+            flight.status = .canceled
+            track.state = .done
+        case .tookOff(let at):
+            guard before.contains(flight.status) || flight.status == .enRoute else { throw .privateFlightTooLate }
+            let at = try said(at, for: flight)
+            // An arrival nobody typed keeps the trip's planned length.
+            if flight.scheduledIn == nil, let planned = flight.actualOff ?? flight.scheduledOut {
+                flight.estimatedIn?.addTimeInterval(at.timeIntervalSince(planned))
+            }
+            flight.actualOff = at; flight.status = .enRoute
+            track.offSource = .entered
+        case .landed(let at, let airport):
+            guard before.contains(flight.status) || [.enRoute, .landed].contains(flight.status) else {
+                throw .privateFlightTooLate
+            }
+            let at = try said(at, for: flight)
+            if let off = flight.actualOff, at < off { throw .providerUnavailable }
+            if let airport {
+                guard let a = self.airport(airport) else { throw .providerUnavailable }
+                flight.destinationIcao = a.id; flight.destinationIata = a.iata
+            }
+            flight.actualOn = at; flight.status = .landed
+            track.onSource = .entered; track.state = .done
+        }
+        flight.updatedAt = .now
+        pool[id] = flight
+        tracks[id] = track
+        hub.emit(flight)
+        return flight
+    }
+
+    /// The time of an action: never later than now (a minute of clock difference is accepted), never more than
+    /// 12 hours before the planned departure.
+    private func said(_ at: Date, for f: Flight) throws(APIError) -> Date {
+        guard at.timeIntervalSinceNow <= 60 else { throw .providerUnavailable }
+        if let out = f.scheduledOut, at < out.addingTimeInterval(-12 * 3600) { throw .providerUnavailable }
+        return min(at, .now)
+    }
+
+    public func track(_ id: Flight.ID) async throws(APIError) -> PrivateTrack? {
+        try check()
+        return tracks[id]
     }
 }
 

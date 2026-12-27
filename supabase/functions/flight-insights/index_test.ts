@@ -4,6 +4,7 @@ import type { AeroFlight } from "../_shared/aeroapi_types.ts";
 import { usageCounter } from "../_shared/limits.ts";
 import {
   fakeVerifier,
+  insertPrivateFlight,
   loadIndexHandler,
   makeUser,
   test as baseTest,
@@ -649,4 +650,33 @@ test("contract examples match the handler's answers", async () => {
     ...inbound,
     flight_id: "c2000000-0000-0000-0000-000000000001",
   });
+});
+
+test("a private flight has no inbound chain: unknown to everyone, its owner included", async () => {
+  const a = await makeUser(db), b = await makeUser(db);
+  const { id } = await insertPrivateFlight(db, a);
+  const calls: string[] = [];
+  const aero = {
+    flightHistory: () => Promise.resolve([]),
+    flightById: (flight: string) => {
+      calls.push(flight);
+      return Promise.resolve(null);
+    },
+  };
+  const d = { db, aero, verifier: fakeVerifier, now: at(0) };
+  const unknown = await handler(
+    get(b, `mode=inbound&flight_id=${crypto.randomUUID()}`),
+    d,
+  );
+  assertEquals(unknown.status, 404);
+  const text = await unknown.text();
+  for (const user of [a, b]) {
+    const res = await handler(get(user, `mode=inbound&flight_id=${id}`), d);
+    assertEquals(res.status, 404);
+    assertEquals(await res.text(), text);
+  }
+  assertEquals(calls, []);
+  const cached = await db.from("inbound_cache").select("flight_id")
+    .eq("flight_id", id);
+  assertEquals(cached.data, []);
 });

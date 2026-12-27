@@ -105,7 +105,8 @@ struct PlaneSection: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(ui: Self.title(isPast: isPast))
+            // Where a private plane is: the status line says it. The card describes the aircraft.
+            Text(ui: Self.title(isPast: isPast || flight.isPrivate))
                 .scaledFont(22, weight: .bold)
                 .foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)

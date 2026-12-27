@@ -2,6 +2,13 @@
 
 Date: 2026-12-25. Owner approved the design in chat the same day. Board: FL-49.
 
+## Withdrawn, 2026-12-26
+
+After using the build on an iPhone, the owner found too much data on the three cards, first with the full
+lists, then with two lines a card. All lines are removed: the cards show their headline figures only, as
+before this work. The figures stay on the page each card opens, except the private flights total, which no
+screen shows. The rest of this document is kept as history.
+
 ## Why
 
 The Passport tab has three cards (passport, delays, most flown aircraft). The owner wants many more

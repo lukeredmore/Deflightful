@@ -105,6 +105,13 @@ public struct DelayReport: Equatable, Sendable {
     public var lateDepartures: Share
     /// Late departures per origin airport, worst share first.
     public var airports: [Row]
+    /// Late arrivals per year.
+    public var years: [YearShare]
+    public var recovery: Recovery?
+    /// The flight that landed furthest ahead of schedule; its `minutes` are minutes early.
+    public var earliest: Late?
+    /// The most flights in a row without a late arrival.
+    public var longestRun: Int
 
     /// The worst delay of the year.
     public var worst: Late? { arrivalDelays.first }
@@ -158,18 +165,20 @@ public struct DelayReport: Equatable, Sendable {
                     net += m
                     buckets[Bucket.of(m), default: 0] += 1
                     let key = airlineKey(f)
-                    var share = airlineCounts[key] ?? Share(late: 0, of: 0)
-                    share.of += 1
-                    if m > 0 {
-                        share.late += 1
-                        lates.append(Late(flight: f, minutes: m))
-                        var loss = losses[key] ?? (0, 0, [:])
-                        loss.minutes += m
-                        loss.flights += 1
-                        if let t = f.aircraftType, !t.isEmpty { loss.types[t.uppercased(), default: 0] += 1 }
-                        losses[key] = loss
+                    if m > 0 { lates.append(Late(flight: f, minutes: m)) }
+                    if !key.isEmpty {
+                        var share = airlineCounts[key] ?? Share(late: 0, of: 0)
+                        share.of += 1
+                        if m > 0 {
+                            share.late += 1
+                            var loss = losses[key] ?? (0, 0, [:])
+                            loss.minutes += m
+                            loss.flights += 1
+                            if let t = f.aircraftType, !t.isEmpty { loss.types[t.uppercased(), default: 0] += 1 }
+                            losses[key] = loss
+                        }
+                        airlineCounts[key] = share
                     }
-                    airlineCounts[key] = share
                 } else {
                     noData += 1
                 }
@@ -209,12 +218,16 @@ public struct DelayReport: Equatable, Sendable {
             }
             .sorted { $0.minutes != $1.minutes ? $0.minutes > $1.minutes : $0.key < $1.key },
             airlines: rows(airlineCounts), lateDepartures: departures,
-            airports: rows(airportCounts) { countries[$0] })
+            airports: rows(airportCounts) { countries[$0] },
+            years: years(kept), recovery: recovery(kept), earliest: earliest(kept),
+            longestRun: longestRun(kept))
     }
 
     /// The airline a flight counts under: its airline, else the code its flight number starts with.
     static func airlineKey(_ f: PastFlight) -> String {
         if let a = f.airline?.trimmingCharacters(in: .whitespaces), !a.isEmpty { return a.uppercased() }
+        // A private flight has no airline: an empty key, which makes no airline row.
+        guard PastFlightRules.ident(f.ident) != nil else { return "" }
         return TravelFacts.airlineCode(ident: f.ident)
     }
 }

@@ -72,6 +72,8 @@ export interface Deps {
   /** Counts one model call in the spend cap; throws llm_unavailable at the cap. */
   charge: (now: Date) => Promise<void>;
   cache: BriefCache;
+  /** Whether the flight is a private one of this user's. */
+  ownsPrivate: (userId: string, flightId: string) => Promise<boolean>;
   verifier?: TokenVerifier;
   now?: () => Date;
 }
@@ -121,6 +123,13 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       throw new ApiError("invalid_request", 400, parsed.error);
     }
     const { facts } = parsed;
+    // No private flight goes to the model. Only its owner is refused: anyone else sent facts of their
+    // own, and a different answer here would tell them the id exists.
+    if (
+      kind !== "airport_summary" && await deps.ownsPrivate(userId, subject)
+    ) {
+      throw new ApiError("not_found", 404, "Unknown flight");
+    }
     const now = (deps.now ?? (() => new Date()))();
     const hash = await factsHash(kind, facts);
 

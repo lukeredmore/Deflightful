@@ -84,7 +84,7 @@ public struct CabinPlan: View {
     /// "Captain 2 (67%) · Pilot 1 (33%)": the cockpit seats flown, nil when none.
     static func cockpitLine(_ p: PositionCounts) -> String? {
         let parts = [("Captain", p.captain), ("Pilot", p.pilot), ("Jumpseat", p.jumpseat)]
-            .filter { $0.1 > 0 }.map { "\($0.0) \(countAndShare($0.1, of: seatTotal(p)))" }
+            .filter { $0.1 > 0 }.map { "\(UIText.localized($0.0)) \(countAndShare($0.1, of: seatTotal(p)))" }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

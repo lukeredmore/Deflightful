@@ -1,5 +1,6 @@
 @_exported import FlightActivityKit
 import Foundation
+import SwiftUI
 
 /// What the watch's flight screen shows for one flight at one moment: the big status, both ends with
 /// their times, the facts that matter at the airport, the progress while in the air and the boarding
@@ -22,11 +23,14 @@ public struct WatchFlightDetail: Sendable, Hashable, Identifiable {
     public var status: String { display.activity.statusText }
     /// The colour of the status: the delay level, as on the flight card.
     public var level: DelayLevel { display.level }
+    /// Its colour on screen: grey for a private flight, which is neither late nor on time.
+    public var levelColor: Color { display.levelColor }
 
     /// "Departs in 5 hrs", "Arrives in 2h", "Departing", "Landed": the countdown in words, under the status.
+    /// Empty for a private flight with no time ahead: the status already says it.
     public var countdownLine: String {
         let c = display.countdown
-        guard !c.value.isEmpty else { return c.unit.capitalized }
+        guard !c.value.isEmpty else { return display.isPrivate ? "" : c.unit.capitalized }
         if display.isAirborne || flight.status == .departed { return "Arrives in \(c.value)" }
         return "Departs in \(c.value) \(c.unit.lowercased())"
     }
@@ -48,17 +52,31 @@ public struct WatchFlightDetail: Sendable, Hashable, Identifiable {
         public var offset: String?
         public var gate: String?
         public var terminal: String?
+        /// "Around", "Estimated": under a private flight's time, the row being too narrow for both on one line.
+        public var note: String?
+        /// The whole line for VoiceOver, for a private flight: one sentence in one language.
+        public var spoken: String?
     }
 
     public var departure: End {
-        End(code: flight.origin.code, city: flight.origin.name, time: display.departureTime,
+        if display.isPrivate {
+            return End(code: flight.origin.code, city: flight.origin.name, time: display.activity.departureClock,
+                       tone: .neutral, note: display.activity.departureCertainty.word,
+                       spoken: display.activity.privateSentence(departure: true, place: flight.origin.name))
+        }
+        return End(code: flight.origin.code, city: flight.origin.name, time: display.departureTime,
             scheduled: display.scheduledDeparture, dayMark: nil, tone: display.departureTone,
             offset: FlightWidgetDisplay.offsetWord(flight.departureDelayMinutes),
             gate: flight.gateOrigin, terminal: flight.terminalOrigin)
     }
 
     public var arrival: End {
-        End(code: flight.destination.code, city: flight.destination.name, time: display.arrivalTime,
+        if display.isPrivate {
+            return End(code: flight.destination.code, city: flight.destination.name, time: display.activity.arrivalClock,
+                       dayMark: display.arrivalDayMark, tone: .neutral, note: display.activity.arrivalCertainty.word,
+                       spoken: display.activity.privateSentence(departure: false, place: flight.destination.name))
+        }
+        return End(code: flight.destination.code, city: flight.destination.name, time: display.arrivalTime,
             scheduled: display.scheduledArrival, dayMark: display.arrivalDayMark, tone: display.arrivalTone,
             offset: FlightWidgetDisplay.offsetWord(flight.arrivalDelayMinutes),
             gate: flight.gateDestination, terminal: flight.terminalDestination)
@@ -76,8 +94,10 @@ public struct WatchFlightDetail: Sendable, Hashable, Identifiable {
     }
 
     /// What the traveller looks for now: the departure gate and terminal and the seat before take-off;
-    /// the arrival gate, terminal and baggage belt after. Only the known ones, in that order.
+    /// the arrival gate, terminal and baggage belt after. Only the known ones, in that order; none for a private
+    /// flight.
     public var facts: [Fact] {
+        if display.isPrivate { return [] }
         var out: [Fact] = []
         let end = display.isPastDeparture ? arrival : departure
         if let gate = end.gate { out.append(Fact(label: "Gate", value: gate, isGate: true)) }
@@ -108,6 +128,7 @@ public struct WatchFlightDetail: Sendable, Hashable, Identifiable {
     /// The boarding pass, until the flight is down: a landed flight no longer needs it.
     public var pass: WatchPass? {
         switch flight.status {
+        case _ where display.isPrivate: nil
         case .landed, .arrived, .canceled: nil
         default: extras?.pass
         }
@@ -115,6 +136,6 @@ public struct WatchFlightDetail: Sendable, Hashable, Identifiable {
 
     /// What VoiceOver reads for the header.
     public var spokenHeader: String {
-        "\(ident), \(display.routeCities), \(status), \(countdownLine)"
+        [ident, display.routeCities, status, countdownLine].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

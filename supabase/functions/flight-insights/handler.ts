@@ -26,6 +26,7 @@ import type { AeroFlight } from "../_shared/aeroapi_types.ts";
 import { requireUser, type TokenVerifier } from "../_shared/auth.ts";
 import { ApiError, errorResponse, json } from "../_shared/errors.ts";
 import { checkRate } from "../_shared/limits.ts";
+import { isPrivateFlight } from "../_shared/visible_flight.ts";
 
 export const FORECAST_TTL_MS = 12 * 3_600_000;
 export const INBOUND_TTL_MS = 10 * 60_000;
@@ -424,12 +425,15 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
         throw new ApiError("invalid_request", 400, "flight_id must be a uuid");
       }
       const row = await db.from("flights")
-        .select("id, provider_id, scheduled_out").eq("id", flightId)
+        .select("id, owner_id, provider_id, scheduled_out").eq("id", flightId)
         .maybeSingle();
       if (row.error) {
         throw new Error(`flight read failed: ${row.error.message}`);
       }
-      if (!row.data) throw new ApiError("not_found", 404, "Unknown flight");
+      // Insights never cover a private flight, its owner's included: no provider knows it.
+      if (!row.data || isPrivateFlight(row.data)) {
+        throw new ApiError("not_found", 404, "Unknown flight");
+      }
       const flight = row.data as {
         id: string;
         provider_id: string;

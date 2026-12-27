@@ -127,13 +127,19 @@ public struct WidgetFlight: Codable, Hashable, Sendable, Identifiable {
     /// True when Avinor feeds the flight, so the widgets and the watch credit it; nil otherwise, and in a
     /// snapshot written before the field existed.
     public var avinor: Bool?
+    /// True for a private flight: `ident` is its registration, and it has no airline, no gate and no published
+    /// schedule. nil otherwise, and in a snapshot written before the field existed.
+    public var isPrivate: Bool?
+    /// A private flight's take-off and landing, seen or typed: nobody here knows which.
+    public var actualOff: Date?
+    public var actualOn: Date?
 
     public init(id: UUID, ident: String, airlineIcao: String? = nil, origin: WidgetAirport, destination: WidgetAirport,
                 scheduledOut: Date? = nil, scheduledIn: Date? = nil, bestOut: Date? = nil, bestIn: Date? = nil,
                 status: FlightStatus, gateOrigin: String? = nil, gateDestination: String? = nil,
                 terminalOrigin: String? = nil, terminalDestination: String? = nil,
                 departureDelayMinutes: Int? = nil, arrivalDelayMinutes: Int? = nil, progress: Double = 0,
-                avinor: Bool? = nil) {
+                avinor: Bool? = nil, isPrivate: Bool? = nil, actualOff: Date? = nil, actualOn: Date? = nil) {
         self.id = id; self.ident = ident; self.airlineIcao = airlineIcao
         self.origin = origin; self.destination = destination
         self.scheduledOut = scheduledOut; self.scheduledIn = scheduledIn
@@ -143,6 +149,7 @@ public struct WidgetFlight: Codable, Hashable, Sendable, Identifiable {
         self.departureDelayMinutes = departureDelayMinutes; self.arrivalDelayMinutes = arrivalDelayMinutes
         self.progress = progress.isFinite ? min(1, max(0, progress)) : 0
         self.avinor = avinor
+        self.isPrivate = isPrivate; self.actualOff = actualOff; self.actualOn = actualOn
     }
 
     public var isAirborne: Bool { status == .enRoute }

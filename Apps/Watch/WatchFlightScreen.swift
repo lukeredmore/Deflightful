@@ -32,7 +32,7 @@ struct WatchFlightScreen: View {
                 }
                 WatchEndRow(end: d.departure, word: "Departs")
                 if let progress = d.progress {
-                    WatchProgress(progress: progress, color: ActivityPalette.color(d.level), left: d.timeLeft)
+                    WatchProgress(progress: progress, color: d.levelColor, left: d.timeLeft)
                 }
                 WatchEndRow(end: d.arrival, word: "Arrives")
                 if !d.facts.isEmpty { WatchFacts(facts: d.facts) }
@@ -50,7 +50,7 @@ struct WatchFlightScreen: View {
             }
         }
         .navigationTitle(d.ident)
-        .containerBackground(ActivityPalette.color(d.level).gradient.opacity(0.35), for: .navigation)
+        .containerBackground(d.levelColor.gradient.opacity(0.35), for: .navigation)
     }
 
     private func header(_ d: WatchFlightDetail) -> some View {
@@ -64,16 +64,19 @@ struct WatchFlightScreen: View {
                 .foregroundStyle(d.level == .onTime ? ActivityPalette.primary : ActivityPalette.color(d.level))
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
-            Text(d.countdownLine)
-                .font(.footnote)
-                .foregroundStyle(ActivityPalette.secondary)
+            if !d.countdownLine.isEmpty {
+                Text(d.countdownLine)
+                    .font(.footnote)
+                    .foregroundStyle(ActivityPalette.secondary)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(d.spokenHeader)
     }
 }
 
-/// One end: the code and city, the best time in its colour, the schedule struck through beside it.
+/// One end: the code and city, the best time in its colour, the schedule struck through under it, or how sure a
+/// private flight's time is.
 struct WatchEndRow: View {
     let end: WatchFlightDetail.End
     let word: String
@@ -101,6 +104,9 @@ struct WatchEndRow: View {
                         .strikethrough()
                         .foregroundStyle(ActivityPalette.secondary)
                 }
+                if let note = end.note {
+                    Text(verbatim: note).font(.caption2).foregroundStyle(ActivityPalette.secondary)
+                }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -110,6 +116,7 @@ struct WatchEndRow: View {
     }
 
     private var spoken: String {
+        if let sentence = end.spoken { return sentence }
         var s = "\(word) \(end.city) at \(end.time)"
         if let offset = end.offset { s += ", \(offset)" }
         if let scheduled = end.scheduled { s += ", scheduled \(scheduled)" }

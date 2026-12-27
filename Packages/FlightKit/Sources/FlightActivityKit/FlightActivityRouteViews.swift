@@ -238,18 +238,20 @@ struct FlightActivityPills: View {
                 .frame(height: height)
                 .background(Capsule().fill(ActivityPalette.pill))
                 .foregroundStyle(ActivityPalette.primary.opacity(0.9))
-            Group {
-                if let badge = display.delayBadge {
-                    Text(verbatim: badge).padding(.horizontal, height * 0.3)
-                } else if display.state.status == .canceled {
-                    Image(systemName: "xmark").frame(width: height)
-                } else {
-                    Image(systemName: "checkmark").frame(width: height)
+            if display.showsDelayPill {
+                Group {
+                    if let badge = display.delayBadge {
+                        Text(verbatim: badge).padding(.horizontal, height * 0.3)
+                    } else if display.state.status == .canceled {
+                        Image(systemName: "xmark").frame(width: height)
+                    } else {
+                        Image(systemName: "checkmark").frame(width: height)
+                    }
                 }
+                .frame(minWidth: height, minHeight: height)
+                .background(Capsule().fill(display.levelColor))
+                .foregroundStyle(Color.black.opacity(0.75))
             }
-            .frame(minWidth: height, minHeight: height)
-            .background(Capsule().fill(display.levelColor))
-            .foregroundStyle(Color.black.opacity(0.75))
         }
         .font(.system(size: height * 0.44, weight: .semibold).monospacedDigit())
         .lineLimit(1)
@@ -340,7 +342,7 @@ public struct FlightActivityRouteCompactTrailing: View {
         Group {
             if display.state.status == .canceled || display.state.status == .diverted {
                 Text(ui: display.shortStatus).foregroundStyle(display.levelColor)
-            } else if let badge = display.delayBadge, !display.state.isFinal {
+            } else if let badge = display.delayBadge, !display.isOver {
                 Text(verbatim: badge).foregroundStyle(display.levelColor)
             } else if !display.isPastDeparture, let gate = display.state.gateOrigin {
                 Text(verbatim: gate).foregroundStyle(ActivityPalette.gate)
@@ -395,9 +397,9 @@ public struct FlightActivityRouteLockScreen: View {
                 }
                 Spacer()
                 HStack {
-                    Text(verbatim: "\(display.attributes.originIata) \(display.departureTime)")
+                    Text(verbatim: display.footer(departure: true))
                     Spacer()
-                    Text(verbatim: "\(display.attributes.destinationIata) \(display.arrivalTime)")
+                    Text(verbatim: display.footer(departure: false))
                 }
                 .font(.system(size: 12, weight: .medium).monospacedDigit())
                 .foregroundStyle(Color(hex: 0xC3C8D2))

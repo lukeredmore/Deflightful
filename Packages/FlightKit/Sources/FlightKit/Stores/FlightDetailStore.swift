@@ -75,6 +75,11 @@ public final class FlightDetailStore {
     /// NOTAM key, once the flight landed, or on failure).
     public private(set) var advisories = FlightAdvisories()
 
+    /// What the tracking job knows of a private flight's aircraft; nil for an airline flight, or until it is read.
+    public private(set) var track: PrivateTrack?
+    /// The traveller's private flights, for the page's actions and its Edit sheet.
+    @ObservationIgnored let privateFlights: any PrivateFlightService
+
     /// What the device kept for the flight before departure (`OfflineFlightPack`); nil when nothing was kept.
     public private(set) var offlinePack: OfflineFlightPack?
 
@@ -108,6 +113,7 @@ public final class FlightDetailStore {
     ///   - insights: the arrival forecast and inbound chain; the default asks nothing and shows nothing.
     ///   - security: the security wait at the origin; the default asks nothing and shows nothing.
     ///   - gates: the flight number's recent gates, for the gate prediction; the default asks nothing.
+    ///   - privateFlights: a private flight's track and actions; the default has none.
     ///   - passes: the account's boarding passes on this device; nil offers none.
     ///   - packs: where the offline pack is kept from a day before departure; nil keeps none.
     ///   - lookup: an airport by code, to match a boarding pass's airports and day to the flight.
@@ -116,13 +122,14 @@ public final class FlightDetailStore {
                 security: any SecurityWaitService = UnavailableSecurityWaitService(),
                 gates: any GateHistoryService = UnavailableGateHistoryService(),
                 faa: any FAAService = UnavailableFAAService(),
+                privateFlights: any PrivateFlightService = UnavailablePrivateFlightService(),
                 cache: (any FlightListCache)? = nil, passes: (any BoardingPassVault)? = nil,
                 packs: (any OfflinePackCache)? = nil,
                 lookup: @escaping @Sendable (String) -> Airport? = { _ in nil }, simulatesWallet: Bool = false) {
         self.id = id; self.flights = flights; self.airports = airports; self.history = history
         self.insights = insights; self.security = security; self.gates = gates; self.faa = faa
         self.cache = cache; self.passes = passes; self.packs = packs; self.lookup = lookup
-        self.simulatesWallet = simulatesWallet
+        self.simulatesWallet = simulatesWallet; self.privateFlights = privateFlights
         isArchived = false
     }
 
@@ -133,7 +140,7 @@ public final class FlightDetailStore {
         insights = UnavailableInsightsService(); security = UnavailableSecurityWaitService(); cache = nil
         gates = UnavailableGateHistoryService(); faa = UnavailableFAAService()
         passes = nil; packs = nil; lookup = { _ in nil }
-        simulatesWallet = false
+        simulatesWallet = false; privateFlights = UnavailablePrivateFlightService()
         isArchived = true
         flight = past.asFlight
         details = past.details
@@ -148,7 +155,7 @@ public final class FlightDetailStore {
         insights = UnavailableInsightsService(); security = UnavailableSecurityWaitService(); cache = nil
         gates = UnavailableGateHistoryService(); faa = UnavailableFAAService()
         passes = nil; packs = nil; lookup = { _ in nil }
-        simulatesWallet = false
+        simulatesWallet = false; privateFlights = UnavailablePrivateFlightService()
         isArchived = true
         self.flight = flight
     }
@@ -202,7 +209,7 @@ public final class FlightDetailStore {
         async let notifyAnswer = Self.answer { () async throws(APIError) in try await flights.notifies(id) }
         async let detailsAnswer = Self.answer { () async throws(APIError) in try await flights.followDetails(id) }
         async let eventsAnswer = Self.answer { () async throws(APIError) in try await flights.events(id) }
-        let f: Flight
+        var f: Flight
         do { f = try await flightAnswer.get() } catch {
             self.error = error
             // Offline: the bundled airports still place the plane and name the time zones.
@@ -212,8 +219,11 @@ public final class FlightDetailStore {
             }
             return
         }
+        // An action or an edit that went through while this was on its way is the later word.
+        if f.isPrivate, let shown = flight, shown.updatedAt > f.updatedAt { f = shown }
         flight = f
         error = nil
+        await readTrack()
         // The switch only: a failure hides it rather than covering the flight with an error. A switch the user
         // moved since it was asked wins over the answer.
         if case .success(let n) = await notifyAnswer, let n, !isSavingNotify, notify == notifyBefore { notify = n }
@@ -278,21 +288,24 @@ public final class FlightDetailStore {
         // gates say nothing about it (the sheet showed this morning's drizzle on a flight of last spring),
         // and several of those calls are paid. It keeps what comes from the history alone.
         let live = !isArchived
-        let insights: (any InsightsService)? = live && Self.showsInsights(f.status) ? self.insights : nil
+        // A private flight has no airline: no forecast, inbound plane, gates, security wait, FAA notice or average
+        // delay is about it, and its registration goes to none of these services.
+        let airline = live && !f.isPrivate
+        let insights: (any InsightsService)? = airline && Self.showsInsights(f.status) ? self.insights : nil
         let originCode = f.originIcao
         let destinationCode = destination?.id ?? f.destinationIcao
-        async let oStats = live ? try? airports.stats(originCode) : nil
-        async let dStats = live ? try? airports.stats(destinationCode) : nil
+        async let oStats = airline ? try? airports.stats(originCode) : nil
+        async let dStats = airline ? try? airports.stats(destinationCode) : nil
         async let oWeather = live ? try? airports.weather(originCode) : nil
         async let dWeather = live ? try? airports.weather(destinationCode) : nil
         async let past = Self.pastFlights(history)
         async let forecastValue = Self.forecast(insights, ident: f.ident)
         async let inboundValue = Self.inbound(insights, id: id)
-        let security: (any SecurityWaitService)? = live && SecurityWaitFacts.worthLoading(f, now: now) ? self.security : nil
+        let security: (any SecurityWaitService)? = airline && SecurityWaitFacts.worthLoading(f, now: now) ? self.security : nil
         async let securityValue = Self.securityWait(security, airport: originCode)
         let gates = gates, originZone = origin?.timeZone
-        async let gatesValue = live ? Self.gateHistory(gates, flight: f, originTimeZone: originZone) : nil
-        let faa: (any FAAService)? = live && FAAFacts.worthLoading(f.status) ? self.faa : nil
+        async let gatesValue = airline ? Self.gateHistory(gates, flight: f, originTimeZone: originZone) : nil
+        let faa: (any FAAService)? = airline && FAAFacts.worthLoading(f.status) ? self.faa : nil
         async let faaValue = Self.advisories(faa, origin: originCode, destination: destinationCode)
         let results = await (oStats, dStats, oWeather, dWeather, past, forecastValue, inboundValue, securityValue, faaValue)
         let gateValue = await gatesValue
@@ -353,10 +366,58 @@ public final class FlightDetailStore {
 
     /// One position refresh for a followed flight that is departed or en route; nothing for the rest.
     /// A failure keeps what is on screen: the position is a nicety, never an error banner.
+    /// A private flight that is not over reads its stored row and its track instead: the server's job is the only
+    /// one to ask where it is, and it also says when the flight leaves.
     func refreshPosition() async {
+        if let f = flight, f.isPrivate {
+            guard !isArchived, [.scheduled, .departed, .enRoute, .unknown].contains(f.status) else { return }
+            if let fresh = try? await flights.flight(id), fresh.updatedAt >= flight?.updatedAt ?? .distantPast { flight = fresh }
+            return await readTrack()
+        }
         guard let f = flight, f.status == .departed || f.status == .enRoute, notify != nil else { return }
         guard let fresh = try? await flights.refreshPosition(id), fresh.id == flight?.id else { return }
         flight = fresh
+    }
+
+    // MARK: Private flight
+
+    /// Reads what the tracking job knows; a failure keeps what is known.
+    private func readTrack() async {
+        guard !isArchived, flight?.isPrivate == true, let read = try? await privateFlights.track(id) else { return }
+        track = read
+    }
+
+    /// Says what the traveller says of their private flight, and shows the answer. Returns why it was refused. Too
+    /// late, the flight moved on without this page: it is loaded again.
+    func perform(_ action: PrivateFlightAction) async -> APIError? {
+        do throws(APIError) {
+            let new = try await privateFlights.perform(action, on: id)
+            // Whose time it is, is known without asking: the page never shows it as a receiver's, even offline.
+            switch action {
+            case .tookOff: track = track ?? PrivateTrack(state: .waiting); track?.offSource = .entered
+            case .landed: track = track ?? PrivateTrack(state: .done); track?.onSource = .entered
+            case .canceled: break
+            }
+            await adopt(new)
+            return nil
+        } catch {
+            if error == .privateFlightTooLate { await load() }
+            return error
+        }
+    }
+
+    /// Shows a private flight an action or an edit answered, its track and, on another route, its airports.
+    func adopt(_ new: Flight) async {
+        guard new.id == id else { return }
+        let old = flight
+        flight = new
+        // Another aircraft: what was known of the first one is about neither.
+        if old?.registration != new.registration { track = nil }
+        await readTrack()
+        guard old?.originIcao != new.originIcao || old?.destinationIcao != new.destinationIcao else { return }
+        await load()
+        // The new airport's weather comes after: a sheet waiting for the answer closes without it.
+        Task { await loadExtras() }
     }
 
     /// Turns alerts for the followed flight on or off (`follow(_:notify:)`). The switch moves at once and
