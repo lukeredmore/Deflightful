@@ -1,6 +1,6 @@
 import type { Flight, FlightStatus } from "@/data/types";
 
-export type GroupTitle = "In the Air" | "In progress" | "Upcoming" | "Recent";
+export type GroupTitle = "In the Air" | "In progress" | "Upcoming" | "Watching" | "Recent";
 export type FlightGroup = { title: GroupTitle; rows: Flight[] };
 
 /** How long a finished flight stays in My Flights after its arrival (LandedFlights.grace). */
@@ -40,12 +40,19 @@ function byOut(a: Flight, b: Flight): number {
  * without planned flights).
  */
 export function groupMyFlights(flights: Flight[], now: Date): FlightGroup[] {
-  const live = flights.filter(isLive).sort(byOut);
-  const rest = flights.filter((f) => !isLive(f) && !isOver(f, now)).sort(byOut);
+  const own = flights.filter((f) => !f.isWatching);
+  const watching = flights.filter((f) => f.isWatching);
+  const live = own.filter(isLive).sort(byOut);
+  const rest = own.filter((f) => !isLive(f) && !isOver(f, now)).sort(byOut);
+  const watched = [
+    ...watching.filter(isLive).sort(byOut),
+    ...watching.filter((f) => !isLive(f) && !isOver(f, now)).sort(byOut),
+  ];
   const waiting = (f: Flight) => f.status === "scheduled" || f.status === "unknown";
   const groups: FlightGroup[] = [
     { title: live.some(f => f.status === "departed") ? "In progress" : "In the Air", rows: live },
     { title: "Upcoming", rows: rest.filter(waiting) },
+    { title: "Watching", rows: watched },
     { title: "Recent", rows: rest.filter((f) => !waiting(f)) },
   ];
   return groups.filter((g) => g.rows.length > 0);

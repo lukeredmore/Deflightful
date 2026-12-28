@@ -19266,6 +19266,20 @@
       }
     },
     "Deselect All": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Tout désélectionner"}}}},
-    "Select All": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Tout sélectionner"}}}}
+    "Select All": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Tout sélectionner"}}}},
+    "Watching": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Suivi"}}}},
+    "Who's Flying": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Qui voyage"}}}},
+    "My Flight": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Mon vol"}}}},
+    "Traveler": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Voyageur"}}}},
+    "Name (optional)": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Nom (facultatif)"}}}},
+    "Move to Watching": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Déplacer vers Suivi"}}}},
+    "Move to My Flights": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Déplacer vers Mes vols"}}}},
+    "Watching %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Suivi : %@"}}}},
+    "Watching · %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Suivi · %@"}}}},
+    "Moved %@ to Watching": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%@ déplacé vers Suivi"}}}},
+    "Moved %@ to My Flights": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"%@ déplacé vers Mes vols"}}}},
+    "Sign in again to update %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Reconnecte-toi pour mettre à jour %@"}}}},
+    "Couldn't update %@": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Impossible de mettre à jour %@"}}}},
+    "A traveler name holds up to 80 characters.": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Un nom de voyageur peut contenir jusqu’à 80 caractères."}}}}
   }
 }

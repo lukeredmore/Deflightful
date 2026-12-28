@@ -40,6 +40,8 @@ public final class FlightDetailStore {
     public private(set) var detailsError: APIError?
     /// Why "Stop Tracking" did not work; the sheet shows it until dismissed.
     public private(set) var trackingError: APIError?
+    /// Called once a follow details edit is saved on the server, so My Flights reflects `isWatching` / `travelerName` immediately.
+    @ObservationIgnored public var onDetailsSaved: (@MainActor (Flight.ID, FollowDetails) -> Void)?
     /// True while the user follows the flight, as far as this screen knows.
     public var isFollowed: Bool { details != nil && !isArchived }
     /// A Passport flight: built from the history row, nothing to follow, refresh or edit here.
@@ -315,10 +317,11 @@ public final class FlightDetailStore {
         destinationStats = results.1?.arrivals
         originWeather = results.2?.weather
         destinationWeather = results.3?.weather
-        routeHistory = results.4.flatMap {
+        let ownPast = results.4?.filter { !$0.isWatching }
+        routeHistory = ownPast.flatMap {
             RouteHistory.compute($0, origin: f.originIcao, destination: f.destinationIcao, excluding: f)
         }
-        tailVisit = results.4.flatMap { TailVisits.ordinal(flight ?? f, past: $0) }
+        tailVisit = ownPast.flatMap { TailVisits.ordinal(flight ?? f, past: $0) }
         forecast = results.5
         inbound = results.6 ?? []
         securityWait = results.7
@@ -480,6 +483,7 @@ public final class FlightDetailStore {
         do {
             try await flights.saveFollowDetails(id, value)
             confirmedDetails = value
+            onDetailsSaved?(id, value)
             // The kept copy follows, so the edit still reads with no connection.
             if var pack = offlinePack {
                 pack.details = value
@@ -546,6 +550,10 @@ extension FollowDetails {
         if let n = notes {
             guard let v = Self.normalizedNotes(n) else { return nil }
             out.notes = v
+        }
+        if let t = travelerName {
+            guard let v = Self.normalizedTravelerName(t) else { return nil }
+            out.travelerName = v
         }
         return out
     }

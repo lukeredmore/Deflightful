@@ -48,7 +48,8 @@ public enum LandedFlights {
                           originTz: from?.tz, originCountry: from?.country, destinationCountry: to?.country,
                           airMinutes: air, source: .archive,
                           arrivalDelayMinutes: status == .completed && !priv ? arrival : nil,
-                          departureDelayMinutes: priv ? nil : departure)
+                          departureDelayMinutes: priv ? nil : departure,
+                          isWatching: f.isWatching, travelerName: f.travelerName)
     }
 
     /// True when `a` and `b` are the same flight: same number (for a private flight, which has none: same

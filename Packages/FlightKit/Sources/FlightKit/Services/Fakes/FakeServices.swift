@@ -198,10 +198,18 @@ public actor FakeFlightService: FlightService, PrivateFlightService {
         try await scenario.wait()
         #endif
         try check()
+        let rows: [Flight] = followedIDs.compactMap { id in
+            guard var f = pool[id] else { return nil }
+            if let d = details[id] {
+                f.isWatching = d.isWatching
+                f.travelerName = d.travelerName
+            }
+            return f
+        }
         #if DEBUG
-        if scenario == .stale { return followedIDs.compactMap { pool[$0] }.map(labCopy) }
+        if scenario == .stale { return rows.map(labCopy) }
         #endif
-        return followedIDs.compactMap { pool[$0] }
+        return rows
     }
 
     public func follow(_ id: Flight.ID, notify: Bool) async throws(APIError) {
@@ -232,6 +240,8 @@ public actor FakeFlightService: FlightService, PrivateFlightService {
         try checkSave()
         guard followedIDs.contains(id) else { throw .notFound }
         details[id] = new
+        pool[id]?.isWatching = new.isWatching
+        pool[id]?.travelerName = new.travelerName
     }
 
     /// Ids `refreshPosition` was asked for, in order.
@@ -664,6 +674,10 @@ public actor FakeHistoryService: HistoryService {
         s.originTz = o?.tz
         s.originCountry = o?.country
         s.destinationCountry = d?.country
+        if let name = s.travelerName {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            s.travelerName = trimmed.isEmpty ? nil : trimmed
+        }
         return s
     }
 

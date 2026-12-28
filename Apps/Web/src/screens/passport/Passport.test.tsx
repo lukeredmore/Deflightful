@@ -71,6 +71,8 @@ function pf(n: number, iso: string, ident: string, from: string, to: string, km:
     source: "manual",
     arrivalDelayMinutes: null,
     departureDelayMinutes: null,
+    isWatching: false,
+    travelerName: null,
     ...over,
   };
 }
@@ -107,6 +109,18 @@ describe("Passport", () => {
     expect(stat("Airports")).toContain("4");
     expect(stat("Countries")).toContain("3");
     expect(stat("Flight time")).toContain("3h");
+  });
+
+  it("excludes watched flights from stats and the past flights list", async () => {
+    fetchPastFlights.mockResolvedValueOnce([
+      ...FLIGHTS,
+      pf(4, "2026-08-10T12:00:00Z", "NH105", "RJTT", "KLAX", 8815, { isWatching: true, travelerName: "Alex" }),
+    ]);
+    show();
+    await screen.findByRole("region", { name: "Passport, All-Time" });
+    await waitFor(() => expect(stat("Flights")).toContain("3"));
+    expect(stat("Distance")).toContain("21,720 km");
+    expect(screen.getByRole("list", { name: "Past flights" }).textContent).not.toContain("NH 105");
   });
 
   it("shows distances in miles when Settings says so, and follows a change live", async () => {

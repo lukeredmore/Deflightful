@@ -18,9 +18,11 @@ public struct FlightScreen: View {
     ///   - seed: the flight as My Flights has it, shown at once while the detail loads.
     public init(env: AppEnvironment, id: Flight.ID, owner: UUID?, seed: Flight? = nil,
                 onAirport: @escaping (String) -> Void,
-                onClose: @escaping () -> Void, onStopTracking: ((Flight.ID) async -> APIError?)? = nil) {
+                onClose: @escaping () -> Void, onStopTracking: ((Flight.ID) async -> APIError?)? = nil,
+                onDetailsSaved: (@MainActor (Flight.ID, FollowDetails) -> Void)? = nil) {
         let store = env.makeFlightDetailStore(id: id, owner: owner)
         store.seed(seed)
+        store.onDetailsSaved = onDetailsSaved
         _store = State(initialValue: store)
         self.onAirport = onAirport; self.onClose = onClose; self.onStopTracking = onStopTracking
         sharing = env.sharing; brief = env.flightBrief
@@ -132,7 +134,8 @@ public struct HomeDestination: View {
         case .flight(let id):
             FlightScreen(env: home.env, id: id, owner: home.owner, seed: home.followed.first { $0.id == id },
                          onAirport: home.open(airport:),
-                         onClose: home.shell.close) { id in
+                         onClose: home.shell.close,
+                         onStopTracking: { id in
                 // Through the home's undoable removal (I1, E15): the detail closes at once, the list drops the
                 // flight, and the toast offers Undo before the server hears of it.
                 guard let flight = home.myFlights.flight(id) else {
@@ -140,7 +143,9 @@ public struct HomeDestination: View {
                 }
                 home.unfollowWithUndo(flight)
                 return nil
-            }
+            }, onDetailsSaved: { [weak home] id, details in
+                home?.myFlights.updateFollowMeta(id, isWatching: details.isWatching, travelerName: details.travelerName)
+            })
             // The detail's Stop Following: the home's undoable removal, so the toast offers Undo (I1, E15).
             .onStopFollowing { flight in
                 guard home.myFlights.contains(flight.id) else { return false }

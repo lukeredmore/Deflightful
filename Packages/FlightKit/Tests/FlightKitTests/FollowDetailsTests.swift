@@ -32,15 +32,16 @@ import Testing
         #expect(FollowDetails.normalizedNotes(String(repeating: "\u{1F600}", count: 2000)) != nil)
     }
 
-    @Test func patchSendsAllSixKeys() throws {
-        let keys: Set<String> = ["seat_class", "seat", "reason", "booking_code", "notes", "seat_position"]
+    @Test func patchSendsAllKeys() throws {
+        let keys: Set<String> = ["seat_class", "seat", "reason", "booking_code", "notes", "seat_position", "is_watching", "traveler_name"]
         let full = try JSONEncoder().encode(SupabaseFlightService.DetailsPatch(
             details: FollowDetails(seatClass: .premiumEconomy, seat: "12A", reason: .business, bookingCode: "ABC123", notes: "n",
-                                   seatPosition: .window)))
+                                   seatPosition: .window, isWatching: true, travelerName: "Alex")))
         let a = try #require(try JSONSerialization.jsonObject(with: full) as? [String: Any])
         #expect(Set(a.keys) == keys)
         #expect(a["seat_class"] as? String == "premium_economy" && a["booking_code"] as? String == "ABC123")
         #expect(a["seat_position"] as? String == "window")
+        #expect(a["is_watching"] as? Bool == true && a["traveler_name"] as? String == "Alex")
         let crew = try JSONEncoder().encode(SupabaseFlightService.DetailsPatch(
             details: FollowDetails(seatClass: .private, reason: .crew, seatPosition: .jumpseat)))
         let c = try #require(try JSONSerialization.jsonObject(with: crew) as? [String: Any])
@@ -49,7 +50,8 @@ import Testing
         let empty = try JSONEncoder().encode(SupabaseFlightService.DetailsPatch(details: .empty))
         let b = try #require(try JSONSerialization.jsonObject(with: empty) as? [String: Any])
         #expect(Set(b.keys) == keys)
-        #expect(b.values.allSatisfy { $0 is NSNull })
+        #expect(b["is_watching"] as? Bool == false)
+        #expect(b.filter { $0.key != "is_watching" }.values.allSatisfy { $0 is NSNull })
     }
 
     @Test func titles() {

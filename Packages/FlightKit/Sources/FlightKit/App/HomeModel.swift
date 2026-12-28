@@ -900,6 +900,27 @@ public final class HomeModel {
         }
     }
 
+    /// Moves a followed flight between My Flights and Watching and reports the outcome in a toast.
+    public func toggleWatching(_ flight: Flight) {
+        let nextWatching = !flight.isWatching
+        let store = myFlights
+        Task { @MainActor [weak self] in
+            guard let self, store === self.myFlights else { return }
+            let ident = flight.displayIdent
+            if let error = await store.setWatching(flight, nextWatching) {
+                if error.needsSignIn {
+                    self.showToast(String(localized: "Sign in again to update \(ident)", bundle: .main), isError: true)
+                } else {
+                    self.showToast(String(localized: "Couldn't update \(ident)", bundle: .main), isError: true)
+                }
+            } else {
+                self.showToast(nextWatching
+                    ? String(localized: "Moved \(ident) to Watching", bundle: .main)
+                    : String(localized: "Moved \(ident) to My Flights", bundle: .main))
+            }
+        }
+    }
+
     /// True while a removal of this flight waits out its Undo window.
     public func isUnfollowPending(_ id: Flight.ID) -> Bool { pendingUnfollows[id] != nil }
 

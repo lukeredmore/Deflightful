@@ -34,6 +34,10 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
     public var updatedAt: Date
     /// Set on a private flight (a business jet, a charter): its owner. nil for an airline flight.
     public var ownerId: UUID?
+    /// True when the signed-in user is watching someone else's flight (`user_flights.is_watching`).
+    public var isWatching: Bool
+    /// Optional name of the person flying (`user_flights.traveler_name`).
+    public var travelerName: String?
 
     /// A flight only its owner sees: its `ident` is the aircraft registration, it has no airline. The server's
     /// rows carry an owner; one rebuilt from the Passport (`PastFlight.asFlight`) has none, only this prefix.
@@ -54,7 +58,8 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
         gateOrigin: String? = nil, gateDestination: String? = nil,
         terminalOrigin: String? = nil, terminalDestination: String? = nil, baggageBelt: String? = nil,
         aircraftType: String? = nil, registration: String? = nil, status: FlightStatus = .scheduled,
-        position: Position? = nil, updatedAt: Date = .now, ownerId: UUID? = nil
+        position: Position? = nil, updatedAt: Date = .now, ownerId: UUID? = nil,
+        isWatching: Bool = false, travelerName: String? = nil
     ) {
         self.id = id; self.providerId = providerId; self.ident = ident; self.operator = `operator`
         self.originIcao = originIcao; self.originIata = originIata
@@ -68,6 +73,7 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
         self.terminalOrigin = terminalOrigin; self.terminalDestination = terminalDestination
         self.baggageBelt = baggageBelt; self.aircraftType = aircraftType; self.registration = registration
         self.status = status; self.position = position; self.updatedAt = updatedAt; self.ownerId = ownerId
+        self.isWatching = isWatching; self.travelerName = travelerName
     }
 
     // Keys after .convertFromSnakeCase. Position is flat columns in the database.
@@ -80,7 +86,7 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
         case gateOrigin, gateDestination, terminalOrigin, terminalDestination, baggageBelt
         case aircraftType, registration, status
         case positionLat, positionLon, positionAltitudeFt, positionGroundSpeedKt, positionHeading, positionAt
-        case updatedAt, ownerId
+        case updatedAt, ownerId, isWatching, travelerName
     }
 
     public init(from decoder: any Decoder) throws {
@@ -127,6 +133,8 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
         }
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
         ownerId = try c.decodeIfPresent(UUID.self, forKey: .ownerId)
+        isWatching = try c.decodeIfPresent(Bool.self, forKey: .isWatching) ?? false
+        travelerName = try c.decodeIfPresent(String.self, forKey: .travelerName)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -169,6 +177,8 @@ public struct Flight: Codable, Sendable, Hashable, Identifiable {
         }
         try c.encode(updatedAt, forKey: .updatedAt)
         try c.encodeIfPresent(ownerId, forKey: .ownerId)
+        if isWatching { try c.encode(true, forKey: .isWatching) }
+        try c.encodeIfPresent(travelerName, forKey: .travelerName)
     }
 
     /// Best known departure vs schedule (actual, else estimated); nil for a private flight, whose times are its

@@ -45,14 +45,22 @@ export async function fetchMyFlights(): Promise<FollowedFlight[]> {
   }
   const { data, error } = await getSupabase()
     .from("user_flights")
-    .select("created_at, flights(*)")
+    .select("created_at, is_watching, traveler_name, flights(*)")
     .order("created_at");
   if (error) throw pgError(error, "flight");
   const out: FollowedFlight[] = [];
-  for (const row of (data ?? []) as unknown as { created_at?: string; flights?: unknown }[]) {
+  for (const row of (data ?? []) as unknown as {
+    created_at?: string;
+    is_watching?: boolean;
+    traveler_name?: string | null;
+    flights?: unknown;
+  }[]) {
     if (!row.flights) continue;
     try {
-      out.push({ createdAt: new Date(String(row.created_at)), flight: decodeFlight(row.flights) });
+      const flight = decodeFlight(row.flights);
+      flight.isWatching = Boolean(row.is_watching);
+      flight.travelerName = typeof row.traveler_name === "string" && row.traveler_name !== "" ? row.traveler_name : null;
+      out.push({ createdAt: new Date(String(row.created_at)), flight });
     } catch {
       // one bad row never fails the list
     }

@@ -18,6 +18,7 @@ public final class SupabaseHistoryService: HistoryService {
         + "distance_km, block_minutes, delay_minutes, status, origin_tz, seat_class, reason, booking_code, notes, "
         + "origin_country, destination_country, air_minutes, seat_position, source"
         + (delayColumns ? ", arrival_delay_minutes, departure_delay_minutes" : "")
+        + ", is_watching, traveler_name"
 
     /// Rows per insert request of an import.
     static let batchSize = 200
@@ -71,6 +72,7 @@ public final class SupabaseHistoryService: HistoryService {
             case originCountry = "origin_country", destinationCountry = "destination_country"
             case airMinutes = "air_minutes", seatPosition = "seat_position", source
             case arrivalDelayMinutes = "arrival_delay_minutes", departureDelayMinutes = "departure_delay_minutes"
+            case isWatching = "is_watching", travelerName = "traveler_name"
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -95,6 +97,8 @@ public final class SupabaseHistoryService: HistoryService {
             try c.encode(f.notes, forKey: .notes)
             try c.encode(f.airMinutes, forKey: .airMinutes)
             try c.encode(f.seatPosition, forKey: .seatPosition)
+            try c.encode(f.isWatching, forKey: .isWatching)
+            try c.encode(f.travelerName, forKey: .travelerName)
             if SupabaseHistoryService.delayColumns {
                 try c.encode(f.arrivalDelayMinutes, forKey: .arrivalDelayMinutes)
                 try c.encode(f.departureDelayMinutes, forKey: .departureDelayMinutes)

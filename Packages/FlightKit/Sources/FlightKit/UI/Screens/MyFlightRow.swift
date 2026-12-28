@@ -59,6 +59,8 @@ struct FlightRowChrome<Countdown: View, Ends: View, Footer: View>: View {
     /// The plain plane mark in place of an airline's.
     var isPrivate: Bool
     var ident: String
+    /// Optional traveler name shown beside the flight number for watched flights.
+    var traveler: String? = nil
     var day: String?
     var from: String
     var to: String
@@ -75,10 +77,10 @@ struct FlightRowChrome<Countdown: View, Ends: View, Footer: View>: View {
     /// The airline's mark beside the flight number.
     @ScaledMetric(relativeTo: .subheadline) private var mark: CGFloat = 24
 
-    init(airline: Airline?, code: String, isPrivate: Bool = false, ident: String, day: String?, from: String, to: String,
+    init(airline: Airline?, code: String, isPrivate: Bool = false, ident: String, traveler: String? = nil, day: String?, from: String, to: String,
          line: String, lineColor: Color, accessibilityText: String, @ViewBuilder countdown: () -> Countdown,
          @ViewBuilder ends: () -> Ends, @ViewBuilder footer: () -> Footer) {
-        self.airline = airline; self.code = code; self.isPrivate = isPrivate; self.ident = ident; self.day = day; self.from = from; self.to = to
+        self.airline = airline; self.code = code; self.isPrivate = isPrivate; self.ident = ident; self.traveler = traveler; self.day = day; self.from = from; self.to = to
         self.line = line; self.lineColor = lineColor; self.accessibilityText = accessibilityText
         self.countdown = countdown(); self.ends = ends(); self.footer = footer()
     }
@@ -147,6 +149,20 @@ struct FlightRowChrome<Countdown: View, Ends: View, Footer: View>: View {
                 .scaledFont(15)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize()
+            if let traveler, !traveler.isEmpty {
+                HStack(spacing: 4) {
+                    Image(systemName: "person.fill")
+                        .scaledFont(10, weight: .semibold)
+                        .accessibilityHidden(true)
+                    Text(verbatim: traveler)
+                        .scaledFont(13, weight: .medium)
+                        .lineLimit(1)
+                }
+                .foregroundStyle(Theme.secondary)
+                .scaledPadding(.horizontal, 8)
+                .scaledPadding(.vertical, 2)
+                .background(Capsule().fill(Theme.pill))
+            }
         }
     }
 
@@ -331,7 +347,8 @@ public struct MyFlightRow: View {
                                  estimated: estimated)
         let out = DetailFacts.bestOut(flight), arr = DetailFacts.bestIn(flight)
         FlightRowChrome(
-            airline: airline, code: code, isPrivate: flight.isPrivate, ident: flight.displayIdent, day: Self.day(flight, origin: origin),
+            airline: airline, code: code, isPrivate: flight.isPrivate, ident: flight.displayIdent,
+            traveler: flight.isWatching ? flight.travelerName : nil, day: Self.day(flight, origin: origin),
             from: origin?.city ?? flight.originCode, to: destination?.city ?? flight.destinationCode,
             line: [count.value, count.unit].filter { !$0.isEmpty }.joined(separator: " "),
             lineColor: count.value.isEmpty ? unitColor : Theme.primary,
@@ -403,6 +420,13 @@ public struct MyFlightRow: View {
         let from = UIText.localized(origin?.city ?? f.originCode)
         let to = UIText.localized(destination?.city ?? f.destinationCode)
         var parts = [f.displayIdent, String(localized: "\(from) to \(to)", bundle: .main)]
+        if f.isWatching {
+            if let traveler = f.travelerName, !traveler.isEmpty {
+                parts.append(String(localized: "Watching \(traveler)", bundle: .main))
+            } else {
+                parts.append(UIText.localized("Watching"))
+            }
+        }
         if let day = Self.day(f, origin: origin) { parts.append(day) }
         let unit = UIText.localized(c.unit)
         parts.append(c.value.isEmpty ? unit.capitalized : "\(c.value) \(unit.lowercased())")

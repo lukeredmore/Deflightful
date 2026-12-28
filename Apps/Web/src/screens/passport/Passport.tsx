@@ -51,7 +51,10 @@ export function Passport() {
     };
   }, []);
 
-  const all = useMemo(() => [...(q.data ?? [])].sort((a, b) => b.date.getTime() - a.date.getTime()), [q.data]);
+  const all = useMemo(
+    () => (q.data ?? []).filter((f) => !f.isWatching).sort((a, b) => b.date.getTime() - a.date.getTime()),
+    [q.data],
+  );
   const years = useMemo(() => [...new Set(all.map((f) => localYear(f, airports)))].sort((a, b) => b - a), [all, airports]);
   const selected = year !== null && years.includes(year) ? year : null;
   const shown = useMemo(
