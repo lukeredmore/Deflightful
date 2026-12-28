@@ -227,7 +227,16 @@ public struct ImportView: View {
     }
 
     private var commitBar: some View {
-        bar {
+        HStack(spacing: 12) {
+            if let review = store.review, review.past.count + review.upcoming.count > 0 {
+                Button(store.selected.isEmpty ? "Select All" : "Deselect All") {
+                    store.toggleAll()
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.accent)
+                .disabled(store.isCommitting)
+            }
+            Spacer()
             Button {
                 Task { await store.commit() }
             } label: {
@@ -236,6 +245,11 @@ public struct ImportView: View {
             .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Theme.accent)
             .disabled(store.isCommitting || (store.selectedPast.isEmpty && store.selectedUpcoming.isEmpty))
         }
+        .scaledFont(17, weight: .semibold)
+        .controlSize(.large)
+        .scaledPadding(.horizontal, 16)
+        .scaledPadding(.vertical, 12)
+        .background(Theme.background)
     }
 
     // MARK: Content

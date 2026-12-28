@@ -163,6 +163,10 @@ import FlightImportKit
         ("Flight to Seattle (AA 2392)", "Chicago ORD", "AA2392", "ORD", "SEA", .strong),
         ("Flight to Chicago O'Hare (AA 3405)", "Wilkes-Barre/Scranton AVP", "AA3405", "AVP", "ORD", .strong),
         ("Flight to Wilkes-Barre/Scranton (AA 6554)", "PHL", "AA6554", "PHL", "AVP", .strong),
+        ("Flight to San Francisco (AS 725)", "Seattle SEA", "AS725", "SEA", "SFO", .strong),
+        ("Flight to SAN FRANCISCO (AS 725)", "Seattle SEA", "AS725", "SEA", "SFO", .strong),
+        ("Flight to New York (B6 264)", "Seattle SEA", "B6264", "SEA", "JFK", .strong),
+        ("Flight to NEW YORK (B6 264)", "Seattle SEA", "B6264", "SEA", "JFK", .strong),
     ] as [(String, String, String, String?, String?, CalendarFlightMatcher.Strength)])
     func titlesThatAreFlights(title: String, location: String, ident: String, origin: String?, destination: String?,
                               strength: CalendarFlightMatcher.Strength) throws {
@@ -309,6 +313,44 @@ import FlightImportKit
                                                           airport: Self.directory.lookup, deviceZone: Self.utc))
         #expect(m3.flight.origin == "SEA")
         #expect(m3.flight.destination == "AVP")
+    }
+
+    @Test func proseAndBuildingCodesDoNotMatchAsAirportsOrFlights() {
+        let nonFlights = [
+            Self.event("Team sync YVR26", location: "SEA", notes: "Review a HLD to get the SAF doc", start: "2026-05-01T17:00:00Z"),
+            Self.event("Design Review SFO13", location: "SEA", notes: "a bid to aim at Q3", start: "2026-05-02T17:00:00Z"),
+            Self.event("1:1 SEA39", location: "SEA", notes: "Walk to the cafe", start: "2026-05-03T17:00:00Z"),
+            Self.event("Sync JFK14", location: "SEA", start: "2026-05-04T17:00:00Z"),
+        ]
+        #expect(CalendarFlightMatcher.matches(nonFlights, isAirport: Self.isAirport, airport: Self.directory.lookup).isEmpty)
+
+        let proseFlight = Self.event("NEW Flight AA 100", location: "SEA",
+                                     notes: "Bring a new charger to the gate and to get coffee",
+                                     start: "2026-05-05T17:00:00Z")
+        let match = CalendarFlightMatcher.matches([proseFlight], isAirport: Self.isAirport, airport: Self.directory.lookup).first
+        #expect(match?.flight.ident == "AA100")
+        #expect(match?.flight.origin == "SEA")
+        #expect(match?.flight.destination == nil)
+        #expect(match?.strength == .likely)
+    }
+
+    @Test func selectAllAndDeselectAllToggleActionableCandidates() async throws {
+        let cal = FakeCalendarStore(access: .full)
+        cal.external = [
+            Self.event("AF 84 CDG → SFO", start: "2026-03-14T09:15:00Z"),
+            Self.event("Flight SFO → JFK", start: "2026-04-14T09:15:00Z"),
+            Self.event("BA 286 SFO → LHR", start: "2026-11-20T03:40:00Z"),
+        ]
+        let s = Self.store(calendar: cal)
+        await s.scanCalendar()
+        // Strong matches start selected; the likely match starts deselected.
+        #expect(s.selected.count == 2)
+        s.toggleAll()
+        #expect(s.selected.isEmpty)
+        s.toggleAll()
+        #expect(s.selected.count == 3)
+        s.setAllSelected(false)
+        #expect(s.selected.isEmpty)
     }
 
     // MARK: Follow

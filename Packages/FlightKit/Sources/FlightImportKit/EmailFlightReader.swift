@@ -27,7 +27,7 @@ public enum EmailFlightReader {
         code.count == 3 && code.allSatisfy { $0.isASCII && $0.isUppercase } && !notAirports.contains(code)
     }
 
-    static let notAirports: Set<String> = [
+    public static let notAirports: Set<String> = [
         "THE", "AND", "FOR", "YOU", "PNR", "REF", "VIA", "NON", "ONE", "TWO", "ALL", "ARE", "NOT", "PER", "OUR", "BAG",
         "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG",
         "SEP", "OCT", "NOV", "DEC", "USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "TAX", "VAT", "FEE", "UTC",
