@@ -19264,6 +19264,8 @@
           }
         }
       }
-    }
+    },
+    "Deselect All": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Tout désélectionner"}}}},
+    "Select All": {"localizations":{"fr":{"stringUnit":{"state":"translated","value":"Tout sélectionner"}}}}
   }
 }

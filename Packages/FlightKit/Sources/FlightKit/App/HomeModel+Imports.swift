@@ -38,7 +38,9 @@ extension HomeModel {
         guard let events = calendar.readEventsIfAuthorized(from: now, to: end) else { return }
         let airport = env.lookup
         let matches = CalendarFlightMatcher.matches(events, ownCalendarId: calendar.appCalendarId,
-                                                    isAirport: { airport($0) != nil }, airport: airport)
+                                                    isAirport: { airport($0) != nil },
+                                                    isAirline: { env.reference.airline($0) != nil },
+                                                    airport: airport)
         let strong = matches.filter { $0.strength == .strong && !calendar.dismissedEventIds.contains($0.event.id) }
         guard !strong.isEmpty else { return }
         let context = FlightImportPlan.Context(existing: passport.allFlights, followed: followed,

@@ -339,7 +339,9 @@ public final class ImportStore {
             phase = .failed(.calendar, refusal.message)
         case .success(let events):
             let matches = CalendarFlightMatcher.matches(events, ownCalendarId: calendar.appCalendarId,
-                                                        isAirport: isAirport, airport: airport)
+                                                        isAirport: isAirport,
+                                                        isAirline: { reference.airline($0) != nil },
+                                                        airport: airport)
             guard !matches.isEmpty else {
                 phase = .failed(.calendar, "No flights found in your calendar between these dates.")
                 return
@@ -364,6 +366,15 @@ public final class ImportStore {
 
     public func toggle(_ id: ImportCandidate.ID) {
         if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+    }
+
+    public func setAllSelected(_ on: Bool) {
+        guard let review else { return }
+        selected = on ? Set(review.candidates.filter(\.isActionable).map(\.id)) : []
+    }
+
+    public func toggleAll() {
+        setAllSelected(selected.isEmpty)
     }
 
     public var review: Review? {
