@@ -41,6 +41,14 @@ public struct CalendarInfo: Sendable, Hashable, Identifiable {
     func remove(_ id: String) throws
     /// Every event between the two dates in every calendar, read only (the calendar import). Needs full access.
     func events(from start: Date, to end: Date) -> [CalendarEventSnapshot]
+    /// Background-friendly variant of `events(from:to:)` that avoids blocking the main actor.
+    func eventsAsync(from start: Date, to end: Date, excludingCalendarId: String?) async -> [CalendarEventSnapshot]
+}
+
+extension CalendarStore {
+    public func eventsAsync(from start: Date, to end: Date, excludingCalendarId: String? = nil) async -> [CalendarEventSnapshot] {
+        events(from: start, to: end)
+    }
 }
 
 public enum CalendarStoreError: Error, Equatable {
@@ -123,12 +131,31 @@ public enum CalendarStoreError: Error, Equatable {
 
     public func events(from start: Date, to end: Date) -> [CalendarEventSnapshot] {
         guard access == .full, start < end else { return [] }
+        return Self.fetchEvents(using: store, from: start, to: end, excludingCalendarId: nil)
+    }
+
+    public func eventsAsync(from start: Date, to end: Date, excludingCalendarId: String?) async -> [CalendarEventSnapshot] {
+        guard access == .full, start < end else { return [] }
+        return await Self.fetchEventsInBackground(from: start, to: end, excludingCalendarId: excludingCalendarId)
+    }
+
+    @concurrent private nonisolated static func fetchEventsInBackground(from start: Date, to end: Date,
+                                                                        excludingCalendarId: String?) async -> [CalendarEventSnapshot] {
+        fetchEvents(using: EKEventStore(), from: start, to: end, excludingCalendarId: excludingCalendarId)
+    }
+
+    private nonisolated static func fetchEvents(using store: EKEventStore, from start: Date, to end: Date,
+                                                excludingCalendarId: String?) -> [CalendarEventSnapshot] {
+        let calendars = store.calendars(for: .event).filter {
+            $0.type != .birthday && $0.calendarIdentifier != excludingCalendarId
+        }
+        guard !calendars.isEmpty else { return [] }
         // EventKit answers at most four years per predicate: ask a year at a time.
         var out: [String: CalendarEventSnapshot] = [:]
         var from = start
         while from < end {
             let to = min(end, from.addingTimeInterval(365 * 86_400))
-            let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
+            let predicate = store.predicateForEvents(withStart: from, end: to, calendars: calendars)
             for e in store.events(matching: predicate) {
                 guard let id = e.eventIdentifier else { continue }
                 let key = "\(id) \(e.startDate.timeIntervalSince1970)"

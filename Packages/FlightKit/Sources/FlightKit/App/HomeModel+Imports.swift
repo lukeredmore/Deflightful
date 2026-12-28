@@ -35,12 +35,11 @@ extension HomeModel {
         let signedIn = !env.requiresSignIn || owner != nil
         guard signedIn, let calendar, calendar.isAutoImportEnabled else { return }
         let end = Calendar(identifier: .gregorian).date(byAdding: .year, value: 1, to: now) ?? now
-        guard let events = calendar.readEventsIfAuthorized(from: now, to: end) else { return }
+        guard let events = await calendar.readEventsIfAuthorized(from: now, to: end) else { return }
         let airport = env.lookup
-        let matches = CalendarFlightMatcher.matches(events, ownCalendarId: calendar.appCalendarId,
-                                                    isAirport: { airport($0) != nil },
-                                                    isAirline: { env.reference.airline($0) != nil },
-                                                    airport: airport)
+        let reference = env.reference
+        let ownId = calendar.appCalendarId
+        let matches = await Self.matchCalendarInBackground(events, ownCalendarId: ownId, airport: airport, reference: reference)
         let strong = matches.filter { $0.strength == .strong && !calendar.dismissedEventIds.contains($0.event.id) }
         guard !strong.isEmpty else { return }
         let context = FlightImportPlan.Context(existing: passport.allFlights, followed: followed,
@@ -58,6 +57,16 @@ extension HomeModel {
         guard !toQueue.isEmpty else { return }
         followLater.add(toQueue)
         await followWaiting(now: now)
+    }
+
+    @concurrent nonisolated private static func matchCalendarInBackground(
+        _ events: [CalendarEventSnapshot], ownCalendarId: String?,
+        airport: @escaping @Sendable (String) -> Airport?, reference: ReferenceData
+    ) async -> [CalendarFlightMatcher.Match] {
+        CalendarFlightMatcher.matches(events, ownCalendarId: ownCalendarId,
+                                      isAirport: { airport($0) != nil },
+                                      isAirline: { reference.airline($0) != nil },
+                                      airport: airport)
     }
 
     /// Hands the import its notification and background time: from now on a long import the traveller
