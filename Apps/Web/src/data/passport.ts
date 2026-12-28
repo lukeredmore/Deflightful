@@ -36,6 +36,8 @@ export type PastFlight = {
   source: PastFlightSource | null;
   arrivalDelayMinutes: number | null;
   departureDelayMinutes: number | null;
+  isWatching: boolean;
+  travelerName: string | null;
 };
 
 /** The columns the app reads (SupabaseHistoryService.columns). */
@@ -43,7 +45,7 @@ const COLUMNS =
   "id, date, ident, origin_icao, destination_icao, airline, aircraft_type, registration, seat, " +
   "distance_km, block_minutes, delay_minutes, status, origin_tz, seat_class, reason, booking_code, notes, " +
   "origin_country, destination_country, air_minutes, seat_position, source, " +
-  "arrival_delay_minutes, departure_delay_minutes";
+  "arrival_delay_minutes, departure_delay_minutes, is_watching, traveler_name";
 
 type Raw = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -82,6 +84,8 @@ export function decodePastFlight(raw: unknown): PastFlight {
     source,
     arrivalDelayMinutes: int(r.arrival_delay_minutes),
     departureDelayMinutes: int(r.departure_delay_minutes),
+    isWatching: Boolean(r.is_watching),
+    travelerName: str(r.traveler_name),
   };
 }
 
@@ -277,6 +281,8 @@ export async function addPastFlight(input: NewPastFlight, dir: AirportDirectory)
       source: "manual",
       arrivalDelayMinutes: null,
       departureDelayMinutes: null,
+      isWatching: false,
+      travelerName: null,
     };
     addFakePast(f);
     return f;
@@ -303,6 +309,8 @@ export async function addPastFlight(input: NewPastFlight, dir: AirportDirectory)
     seat_position: null,
     arrival_delay_minutes: null,
     departure_delay_minutes: null,
+    is_watching: false,
+    traveler_name: null,
     source: "manual",
     origin_tz: null,
     origin_country: null,
@@ -420,6 +428,8 @@ export function pastFlightsJson(rows: PastFlight[]): string {
       source: p.source,
       arrival_delay_minutes: p.arrivalDelayMinutes,
       departure_delay_minutes: p.departureDelayMinutes,
+      is_watching: p.isWatching ? true : null,
+      traveler_name: p.travelerName,
     };
     const sorted: Record<string, unknown> = {};
     for (const k of Object.keys(o).sort()) if (o[k] !== null && o[k] !== undefined) sorted[k] = o[k];

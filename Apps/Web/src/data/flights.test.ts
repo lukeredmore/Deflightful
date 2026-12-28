@@ -32,7 +32,7 @@ describe("fetchMyFlights", () => {
   it("builds the user_flights query", async () => {
     order.mockResolvedValueOnce({
       data: [
-        { created_at: "2026-11-10T09:00:00.000Z", flights: row },
+        { created_at: "2026-11-10T09:00:00.000Z", is_watching: true, traveler_name: "Alex", flights: row },
         { created_at: "2026-11-10T10:00:00.000Z", flights: null },
         { created_at: "2026-11-10T11:00:00.000Z", flights: { id: "bad" } },
       ],
@@ -40,10 +40,12 @@ describe("fetchMyFlights", () => {
     });
     const out = await fetchMyFlights();
     expect(from).toHaveBeenCalledWith("user_flights");
-    expect(select).toHaveBeenCalledWith("created_at, flights(*)");
+    expect(select).toHaveBeenCalledWith("created_at, is_watching, traveler_name, flights(*)");
     expect(order).toHaveBeenCalledWith("created_at");
     expect(out).toHaveLength(1);
     expect(out[0].flight.ident).toBe("UA1");
+    expect(out[0].flight.isWatching).toBe(true);
+    expect(out[0].flight.travelerName).toBe("Alex");
     expect(out[0].createdAt).toBeInstanceOf(Date);
   });
 

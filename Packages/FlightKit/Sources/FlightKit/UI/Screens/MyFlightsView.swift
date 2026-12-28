@@ -21,6 +21,7 @@ public struct MyFlightsView: View {
     var onRemovePlanned: (UpcomingFlight.ID) -> Void
     var onImport: (() -> Void)?
     var onUnfollow: ((Flight) -> Void)?
+    var onToggleWatching: ((Flight) -> Void)?
     @Environment(\.reference) private var reference
     @Environment(\.connectivity) private var connectivity
     @Environment(\.sheetDetentActions) private var detentActions
@@ -54,20 +55,23 @@ public struct MyFlightsView: View {
                 lookup: @escaping (String) -> Airport? = { _ in nil }, now: Date? = nil,
                 planned: [UpcomingFlight] = [], onRemovePlanned: @escaping (UpcomingFlight.ID) -> Void = { _ in },
                 onImport: (() -> Void)? = nil, onUnfollow: ((Flight) -> Void)? = nil,
+                onToggleWatching: ((Flight) -> Void)? = nil,
                 passportYears: [Int] = [], onOpenPassport: ((Int) -> Void)? = nil) {
         self.init(store: store, onSelect: onSelect, onSearch: onSearch, lookup: lookup, now: now, scrolls: true,
-                  planned: planned, onRemovePlanned: onRemovePlanned, onImport: onImport, onUnfollow: onUnfollow)
+                  planned: planned, onRemovePlanned: onRemovePlanned, onImport: onImport, onUnfollow: onUnfollow,
+                  onToggleWatching: onToggleWatching)
         self.passportYears = passportYears; self.onOpenPassport = onOpenPassport
     }
 
     init(store: MyFlightsStore, onSelect: @escaping (Flight) -> Void, onSearch: (() -> Void)?,
          lookup: @escaping (String) -> Airport?, now: Date?, scrolls: Bool,
          planned: [UpcomingFlight] = [], onRemovePlanned: @escaping (UpcomingFlight.ID) -> Void = { _ in },
-         onImport: (() -> Void)? = nil, onUnfollow: ((Flight) -> Void)? = nil) {
+         onImport: (() -> Void)? = nil, onUnfollow: ((Flight) -> Void)? = nil,
+         onToggleWatching: ((Flight) -> Void)? = nil) {
         self.store = store; self.onSelect = onSelect; self.onSearch = onSearch
         self.lookup = lookup; self.fixedNow = now; self.scrolls = scrolls
         self.planned = planned; self.onRemovePlanned = onRemovePlanned; self.onImport = onImport
-        self.onUnfollow = onUnfollow
+        self.onUnfollow = onUnfollow; self.onToggleWatching = onToggleWatching
     }
 
     /// One row of a group: a followed flight or a planned one, with the time it leaves for ordering.
@@ -110,6 +114,8 @@ public struct MyFlightsView: View {
     /// The menu's and the swipe's word for a followed flight (D3): following can be undone, so it is
     /// "Stop Following", never "Delete".
     static let stopFollowing = "Stop Following"
+    static let moveToWatching = "Move to Watching"
+    static let moveToMyFlights = "Move to My Flights"
     static func stopFollowingLabel(_ f: Flight) -> String {
         let ident = f.displayIdent
         return String(localized: "Stop Following \(ident)", bundle: .main)
@@ -145,6 +151,9 @@ public struct MyFlightsView: View {
                        reference: ReferenceData = .bundled(), now: Date? = nil,
                        previousGates: [Flight.ID: String] = [:]) -> [(title: String, rows: [Row])] {
         let upcoming = now.map { t in upcoming.filter { !LandedFlights.isOver($0, now: t) } } ?? upcoming
+        let ownLive = live.filter { !$0.isWatching }
+        let ownUpcoming = upcoming.filter { !$0.isWatching }
+        let watched = live.filter(\.isWatching) + upcoming.filter(\.isWatching)
         let keys: Set<String> = planned.isEmpty ? [] : Set((live + upcoming).compactMap {
             PlannedFlight.followKey($0, reference: reference, airport: lookup)
         })
@@ -157,7 +166,7 @@ public struct MyFlightsView: View {
         }
         func followed(_ f: Flight) -> Row { Row(id: f.id.uuidString, departure: f.scheduledOut ?? .distantFuture, kind: .followed(f)) }
         var priority = [Flight](), later = [Row](), done = [Row]()
-        for flight in upcoming {
+        for flight in ownUpcoming {
             switch flight.status {
             case .canceled:
                 priority.append(flight)
@@ -176,9 +185,9 @@ public struct MyFlightsView: View {
         let merged = (later + waiting).enumerated()
             .sorted { $0.element.departure == $1.element.departure ? $0.offset < $1.offset : $0.element.departure < $1.element.departure }
             .map(\.element)
-        let active = live.contains { $0.status == .departed } ? "In progress" : "In the Air"
-        return [("Needs attention", priority.map(followed)), (active, live.map(followed)),
-                ("Upcoming", merged), ("Recent", done)].filter { !$0.rows.isEmpty }
+        let active = ownLive.contains { $0.status == .departed } ? "In progress" : "In the Air"
+        return [("Needs attention", priority.map(followed)), (active, ownLive.map(followed)),
+                ("Upcoming", merged), ("Watching", watched.map(followed)), ("Recent", done)].filter { !$0.rows.isEmpty }
     }
 
     /// True for a followed flight that Avinor feeds; a planned one carries no live data.
@@ -323,11 +332,26 @@ public struct MyFlightsView: View {
         .buttonStyle(.plain)
         .swipeToDelete(Self.stopFollowingLabel(flight)) { unfollow(flight) }
         .contextMenu {
+            Button { toggleWatching(flight) } label: {
+                Label {
+                    Text(ui: flight.isWatching ? Self.moveToMyFlights : Self.moveToWatching)
+                } icon: {
+                    Image(systemName: flight.isWatching ? "airplane" : "eye")
+                }
+            }
             Button(role: .destructive) { unfollow(flight) } label: {
                 Label { Text(ui: Self.stopFollowing) } icon: { Image(systemName: "minus.circle") }
             }
         }
+        .accessibilityAction(named: Text(ui: flight.isWatching ? Self.moveToMyFlights : Self.moveToWatching)) {
+            toggleWatching(flight)
+        }
         .accessibilityAction(named: Text(ui: Self.stopFollowing)) { unfollow(flight) }
+    }
+
+    private func toggleWatching(_ flight: Flight) {
+        if let onToggleWatching { onToggleWatching(flight) }
+        else { Task { await store.setWatching(flight, !flight.isWatching) } }
     }
 
     /// Stops following: through the home's undoable removal when the shell gives one (I1), else the store.

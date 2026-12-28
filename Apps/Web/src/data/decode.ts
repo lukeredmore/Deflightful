@@ -88,5 +88,7 @@ export function decodeFlight(row: unknown): Flight {
           }
         : null,
     updatedAt: date(r.updated_at, "updated_at"),
+    isWatching: false,
+    travelerName: null,
   };
 }

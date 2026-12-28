@@ -392,6 +392,7 @@ struct RootTabView: View {
                           onRemovePlanned: { home.followLater.remove($0) },
                           onImport: { home.showImport = true },
                           onUnfollow: { home.unfollowWithUndo($0) },
+                          onToggleWatching: { home.toggleWatching($0) },
                           passportYears: home.passport.years, onOpenPassport: { home.fullPage = .yearPassport($0) })
         case .friends:
             FriendsView(store: home.friends, onOpenFriend: home.open(friend:), lookup: env.lookup)

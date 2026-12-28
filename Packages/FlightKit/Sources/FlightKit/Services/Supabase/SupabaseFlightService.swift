@@ -155,10 +155,15 @@ public final class SupabaseFlightService: FlightService {
     /// cannot read is logged and left out rather than failing the list.
     struct FollowRow: Decodable {
         var flights: Flight?
-        private enum CodingKeys: String, CodingKey { case flights }
+        private enum CodingKeys: String, CodingKey { case flights, isWatching, travelerName }
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            flights = try c.decodeIfPresent(Lossy<Flight>.self, forKey: .flights)?.value
+            var flight = try c.decodeIfPresent(Lossy<Flight>.self, forKey: .flights)?.value
+            let watching = try c.decodeIfPresent(Bool.self, forKey: .isWatching) ?? false
+            let traveler = try c.decodeIfPresent(String.self, forKey: .travelerName)
+            flight?.isWatching = watching
+            flight?.travelerName = traveler
+            flights = flight
         }
     }
 
@@ -167,7 +172,9 @@ public final class SupabaseFlightService: FlightService {
     }
 
     public func followed() async throws(APIError) -> [Flight] {
-        let data = try await backend.rows { $0.from("user_flights").select("created_at, flights(*)").order("created_at") }
+        let data = try await backend.rows {
+            $0.from("user_flights").select("created_at, is_watching, traveler_name, flights(*)").order("created_at")
+        }
         do { return try Self.decodeFollowed(data) } catch { throw SupabaseBackend.map(error) }
     }
 
@@ -200,13 +207,17 @@ public final class SupabaseFlightService: FlightService {
         var bookingCode: String?
         var notes: String?
         var seatPosition: SeatPosition?
+        var isWatching: Bool?
+        var travelerName: String?
     }
 
-    /// The six writable columns; every one is sent, null included, so a cleared field clears the column.
+    /// The writable `user_flights` columns; every one is sent, null included, so a cleared field clears the column.
     struct DetailsPatch: Encodable, Sendable {
         var details: FollowDetails
-        private enum CodingKeys: String, CodingKey { case seatClass = "seat_class", seat, reason, bookingCode = "booking_code", notes
-            case seatPosition = "seat_position" }
+        private enum CodingKeys: String, CodingKey {
+            case seatClass = "seat_class", seat, reason, bookingCode = "booking_code", notes
+            case seatPosition = "seat_position", isWatching = "is_watching", travelerName = "traveler_name"
+        }
         func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(details.seatClass, forKey: .seatClass)
@@ -215,20 +226,22 @@ public final class SupabaseFlightService: FlightService {
             try c.encode(details.bookingCode, forKey: .bookingCode)
             try c.encode(details.notes, forKey: .notes)
             try c.encode(details.seatPosition, forKey: .seatPosition)
+            try c.encode(details.isWatching, forKey: .isWatching)
+            try c.encode(details.travelerName, forKey: .travelerName)
         }
     }
 
     static func decodeDetails(_ data: Data) throws -> FollowDetails? {
         try FlightJSON.decoder.decode([DetailsRow].self, from: data).first.map {
             FollowDetails(seatClass: $0.seatClass, seat: $0.seat, reason: $0.reason, bookingCode: $0.bookingCode, notes: $0.notes,
-                          seatPosition: $0.seatPosition)
+                          seatPosition: $0.seatPosition, isWatching: $0.isWatching ?? false, travelerName: $0.travelerName)
         }
     }
 
     public func followDetails(_ id: Flight.ID) async throws(APIError) -> FollowDetails? {
         let real = try await resolve(id)
         let data = try await backend.rows {
-            $0.from("user_flights").select("seat_class, seat, reason, booking_code, notes, seat_position")
+            $0.from("user_flights").select("seat_class, seat, reason, booking_code, notes, seat_position, is_watching, traveler_name")
                 .eq("flight_id", value: real.uuidString.lowercased()).limit(1)
         }
         do { return try Self.decodeDetails(data) } catch { throw SupabaseBackend.map(error) }

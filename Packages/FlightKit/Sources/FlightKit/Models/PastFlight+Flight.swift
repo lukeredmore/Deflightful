@@ -25,7 +25,8 @@ extension PastFlight {
                       originIcao: originIcao, destinationIcao: destinationIcao,
                       scheduledOut: out, scheduledIn: scheduledIn,
                       actualOut: flown ? out : nil, actualOff: actualOff, actualOn: actualOn, actualIn: actualIn,
-                      aircraftType: aircraftType, registration: registration, status: flightStatus, updatedAt: date)
+                      aircraftType: aircraftType, registration: registration, status: flightStatus, updatedAt: date,
+                      isWatching: isWatching, travelerName: travelerName)
     }
 
     /// A private flight has no taxi times to guess and no schedule: gate times when the traveller typed how long it
@@ -39,7 +40,7 @@ extension PastFlight {
                       actualOut: block == nil ? nil : date,
                       actualIn: block.map { date.addingTimeInterval(Double($0) * 60) },
                       aircraftType: aircraftType, registration: registration,
-                      status: flightStatus, updatedAt: date)
+                      status: flightStatus, updatedAt: date, isWatching: isWatching, travelerName: travelerName)
     }
 
     private var flightStatus: FlightStatus {
@@ -53,6 +54,6 @@ extension PastFlight {
     /// What the traveller noted on the flight, as the sheet's tiles read it.
     public var details: FollowDetails {
         FollowDetails(seatClass: seatClass, seat: seat, reason: reason, bookingCode: bookingCode, notes: notes,
-                      seatPosition: seatPosition)
+                      seatPosition: seatPosition, isWatching: isWatching, travelerName: travelerName)
     }
 }

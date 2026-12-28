@@ -251,6 +251,41 @@ public struct FlightDetailView: View {
         reference.airline(for: f)
     }
 
+    @ViewBuilder private func watchingBanner(_ details: FollowDetails) -> some View {
+        let label: String = if let name = details.travelerName, !name.isEmpty {
+            String(localized: "Watching · \(name)", bundle: .main)
+        } else {
+            UIText.localized("Watching")
+        }
+        let body = HStack(spacing: 8) {
+            Image(systemName: "eye")
+                .scaledFont(15, weight: .semibold)
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
+            Text(verbatim: label)
+                .scaledFont(15, weight: .semibold)
+                .foregroundStyle(Theme.primary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if !store.isArchived {
+                Image(systemName: "chevron.right")
+                    .scaledFont(12, weight: .semibold)
+                    .foregroundStyle(Theme.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .scaledPadding(.horizontal, 14)
+        .scaledPadding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(Theme.card))
+        if store.isArchived {
+            body
+        } else {
+            Button { editing = .traveler } label: { body }
+                .buttonStyle(.plain)
+                .detailEditor(.traveler, editing: $editing, store: store)
+        }
+    }
+
     /// Live flights go stale after 5 minutes, the rest after an hour.
     static func ttl(_ f: Flight) -> Duration {
         f.status == .departed || f.status == .enRoute ? .seconds(300) : .seconds(3600)
@@ -314,6 +349,11 @@ public struct FlightDetailView: View {
                 // An airport that did not load (E10): a quiet note, the flight itself is fine.
                 if store.sectionErrors[.origin] != nil || store.sectionErrors[.destination] != nil {
                     SectionNote(text: DetailFacts.airportsNote)
+                }
+                // Watched flight banner: shows who is flying and opens Booking Details to edit.
+                if let details = store.details, details.isWatching {
+                    watchingBanner(details)
+                        .scaledPadding(.top, 12)
                 }
                 // A private flight has no booking; the Passport keeps the seat its traveller typed.
                 if let details = store.details,
@@ -559,8 +599,17 @@ public struct FlightDetailView: View {
             }
         }
         Divider()
-        if store.details != nil, !store.isArchived, !flight.isPrivate {
-            Button("Edit Flight Record", systemImage: "pencil") { editing = .bookingCode }
+        if let details = store.details, !store.isArchived {
+            if !flight.isPrivate {
+                Button("Edit Flight Record", systemImage: "pencil") { editing = .bookingCode }
+            }
+            Button(details.isWatching ? "Move to My Flights" : "Move to Watching",
+                   systemImage: details.isWatching ? "airplane" : "eye") {
+                var next = details
+                next.isWatching.toggle()
+                if !next.isWatching { next.travelerName = nil }
+                Task { await store.saveDetails(next) }
+            }
         }
         Button(DetailFacts.reportLabel, systemImage: "exclamationmark.bubble") {
             // No mail app: the address goes to the pasteboard, as under the report link.

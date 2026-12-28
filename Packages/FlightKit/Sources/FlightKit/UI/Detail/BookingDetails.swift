@@ -8,8 +8,10 @@ final class BookingDetailsModel {
     var draft: FollowDetails
     var code: String
     var seat: String
+    var travelerName: String
     var codeError: String?
     var seatError: String?
+    var travelerNameError: String?
     private(set) var isSaving = false
     private let original: FollowDetails
 
@@ -18,24 +20,34 @@ final class BookingDetailsModel {
         original = details
         code = details.bookingCode ?? ""
         seat = details.seat ?? ""
+        travelerName = details.travelerName ?? ""
     }
 
     /// Something was typed or chosen since the sheet opened (I2): the swipe down is blocked and Cancel asks.
     var isDirty: Bool {
         draft != original || code != (original.bookingCode ?? "") || seat != (original.seat ?? "")
+            || (draft.isWatching && travelerName != (original.travelerName ?? ""))
     }
 
     struct Errors: Error, Equatable {
         var code: String?
         var seat: String?
+        var travelerName: String?
     }
 
-    /// The details with both fields put in, or the line to show under each field that is not valid.
-    static func validated(code: String, seat: String, draft: FollowDetails) -> Result<FollowDetails, Errors> {
+    /// The details with typed fields put in, or the line to show under each field that is not valid.
+    static func validated(code: String, seat: String, travelerName: String = "",
+                          draft: FollowDetails) -> Result<FollowDetails, Errors> {
         var next = draft
         var errors = Errors()
         if let v = FollowDetails.normalizedBookingCode(code) { next.bookingCode = v } else { errors.code = DetailFacts.bookingCodeError }
         if let v = FollowDetails.normalizedSeat(seat) { next.seat = v } else { errors.seat = DetailFacts.seatError }
+        if next.isWatching {
+            if let v = FollowDetails.normalizedTravelerName(travelerName) { next.travelerName = v }
+            else { errors.travelerName = DetailFacts.travelerNameError }
+        } else {
+            next.travelerName = nil
+        }
         return errors == Errors() ? .success(next) : .failure(errors)
     }
 
@@ -54,13 +66,13 @@ final class BookingDetailsModel {
     func save(to store: FlightDetailStore) async -> Bool {
         guard !isSaving else { return false }
         let next: FollowDetails
-        switch Self.validated(code: code, seat: seat, draft: draft) {
+        switch Self.validated(code: code, seat: seat, travelerName: travelerName, draft: draft) {
         case .failure(let e):
-            codeError = e.code; seatError = e.seat
+            codeError = e.code; seatError = e.seat; travelerNameError = e.travelerName
             return false
         case .success(let v): next = v
         }
-        codeError = nil; seatError = nil
+        codeError = nil; seatError = nil; travelerNameError = nil
         if next == original { return true }
         isSaving = true
         defer { isSaving = false }
@@ -90,7 +102,8 @@ struct BookingDetailsSheet: View {
         #if os(macOS)
         VStack(alignment: .leading, spacing: 0) {
             Text("Booking Details").scaledFont(15, weight: .semibold).scaledPadding(.horizontal, 20).scaledPadding(.top, 16)
-            content.scaledPadding(.all, 20)
+            ScrollView { content.scaledPadding(.all, 20) }
+                .frame(maxHeight: 540)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -143,10 +156,29 @@ struct BookingDetailsSheet: View {
     private var content: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 0) {
+            heading("Who's Flying")
+            ChipFlow {
+                Chip(title: "My Flight", symbol: "airplane", selected: !model.draft.isWatching) {
+                    model.draft.isWatching = false
+                    model.travelerNameError = nil
+                }
+                Chip(title: "Watching", symbol: "eye", selected: model.draft.isWatching) {
+                    model.draft.isWatching = true
+                }
+            }
+            if model.draft.isWatching {
+                FormField("Traveler", text: $model.travelerName, prompt: "Name (optional)",
+                          error: model.travelerNameError, capitalization: .words,
+                          focus: $focus, field: .traveler, next: .bookingCode)
+                    .onChange(of: model.travelerName) { model.travelerNameError = nil }
+                    .scaledPadding(.top, 12)
+            }
+
             FormField("Booking Code", text: $model.code, prompt: "ABC123", error: model.codeError,
                       keyboard: .ascii, capitalization: .characters, autocorrect: false,
                       focus: $focus, field: .bookingCode, next: .seat)
                 .onChange(of: model.code) { model.codeError = nil }
+                .scaledPadding(.top, 24)
             if model.code.isEmpty {
                 PasteButton(payloadType: String.self) { strings in
                     guard let first = strings.first else { return }

@@ -44,10 +44,18 @@ public final class PassportStore {
     public private(set) var hidden: Set<PastFlight.ID> = [] {
         didSet { if hidden != oldValue { remap() } }
     }
-    /// The history plus the landed flights it does not hold yet, less the hidden ones.
-    private var rows: [PastFlight] {
+    /// All visible history rows plus newly landed flights not archived yet, including watched flights.
+    private var allVisibleRows: [PastFlight] {
         let shown = landed.isEmpty ? all : all + landed.filter { l in !all.contains { LandedFlights.same($0, l) } }
         return hidden.isEmpty ? shown : shown.filter { !hidden.contains($0.id) }
+    }
+    /// The user's own flights (excluding watched flights): what Passport totals, years, and cards count.
+    private var rows: [PastFlight] {
+        allVisibleRows.filter { !$0.isWatching }
+    }
+    /// Watched past flights, newest first: kept out of Passport figures and ready for future group maps.
+    public var watchedFlights: [PastFlight] {
+        allVisibleRows.filter(\.isWatching).sorted { $0.date > $1.date }
     }
 
     /// Takes a flight out of the lists and figures while its delete waits out the Undo window.
@@ -303,7 +311,7 @@ public final class PassportStore {
 
     /// What importing `data` would add, skip and leave out as duplicates of the history as loaded.
     public func importPreview(_ data: Data, now: Date = .now) throws(PastFlightImport.Failure) -> PastFlightImport.Preview {
-        try PastFlightImport.preview(data, existing: rows, airport: airport, reference: reference, now: now)
+        try PastFlightImport.preview(data, existing: allVisibleRows, airport: airport, reference: reference, now: now)
     }
 
     /// Stores the flights of an import; the number stored, nil when any flight was not (`writeError`

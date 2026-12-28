@@ -59,6 +59,8 @@ function make(s: Seed): PastFlight {
     source: n % 2 ? "archive" : "manual",
     arrivalDelayMinutes: delay,
     departureDelayMinutes: null,
+    isWatching: false,
+    travelerName: null,
   };
 }
 

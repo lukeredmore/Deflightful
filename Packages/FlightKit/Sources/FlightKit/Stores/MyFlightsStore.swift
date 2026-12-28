@@ -136,8 +136,14 @@ public final class MyFlightsStore {
             guard gen == loadGeneration else { return }
             var merged: [Flight.ID: Flight] = [:]
             for f in list where !unfollowedDuringLoad.contains(f.id) {
-                // A flight pushed while the snapshot was in flight may be newer than it.
-                if let cur = all[f.id], cur.updatedAt > f.updatedAt { merged[f.id] = cur } else { merged[f.id] = f }
+                // A flight pushed while the snapshot was in flight may be newer than it; keep follow metadata from the fresh row.
+                if var cur = all[f.id], cur.updatedAt > f.updatedAt {
+                    cur.isWatching = f.isWatching
+                    cur.travelerName = f.travelerName
+                    merged[f.id] = cur
+                } else {
+                    merged[f.id] = f
+                }
             }
             previousGates = previousGates.filter { merged[$0.key] != nil }
             for flight in merged.values { trackGate(flight) }
@@ -214,6 +220,10 @@ public final class MyFlightsStore {
 
     private func apply(_ f: Flight) async {
         guard let cur = all[f.id], f.updatedAt >= cur.updatedAt else { return }
+        // Realtime listens to `flights`, which carries no per-user follow metadata.
+        var f = f
+        f.isWatching = cur.isWatching
+        f.travelerName = cur.travelerName
         let changed = f != cur
         if changed {
             trackGate(f)
@@ -263,6 +273,34 @@ public final class MyFlightsStore {
                 return await unfollow(flight, retryingAuth: false)
             }
             actionError = ActionFailure(.unfollow, error) { [weak self] in _ = await self?.unfollow(flight) }
+            return error
+        }
+    }
+
+    /// Reflects a saved `isWatching` / `travelerName` change immediately in My Flights and the cache.
+    public func updateFollowMeta(_ id: Flight.ID, isWatching: Bool, travelerName: String?) {
+        guard var f = all[id] else { return }
+        guard f.isWatching != isWatching || f.travelerName != travelerName else { return }
+        f.isWatching = isWatching
+        f.travelerName = travelerName
+        all[id] = f
+        let list = Array(all.values)
+        onListChange?(list)
+        if let cache { Task { await cache.save(flights: list) } }
+    }
+
+    /// Moves a followed flight between My Flights and Watching while preserving its other booking details.
+    @discardableResult
+    public func setWatching(_ flight: Flight, _ watching: Bool) async -> APIError? {
+        guard all[flight.id] != nil else { return nil }
+        do {
+            var details = try await service.followDetails(flight.id) ?? .empty
+            details.isWatching = watching
+            if !watching { details.travelerName = nil }
+            try await service.saveFollowDetails(flight.id, details)
+            updateFollowMeta(flight.id, isWatching: details.isWatching, travelerName: details.travelerName)
+            return nil
+        } catch {
             return error
         }
     }

@@ -103,4 +103,15 @@ describe("groupMyFlights (MyFlightsView.groups)", () => {
     const two = groupMyFlights([at("n2", "scheduled", null), at("n1", "scheduled", null)], now);
     expect(ids(two, "Upcoming")).toEqual(["n1", "n2"]);
   });
+
+  it("puts watched flights in their own Watching group, in-air before upcoming", () => {
+    const mine = at("m1", "scheduled", 3);
+    const wAir = { ...at("w1", "en_route", -1), isWatching: true, travelerName: "Alex" };
+    const wSoon = { ...at("w2", "scheduled", 2), isWatching: true };
+    const wOver = { ...landed("arrived", 90, "AF84", "w3"), isWatching: true };
+    const g = groupMyFlights([mine, wSoon, wAir, wOver], now);
+    expect(titles(g)).toEqual(["Upcoming", "Watching"]);
+    expect(ids(g, "Upcoming")).toEqual(["m1"]);
+    expect(ids(g, "Watching")).toEqual(["w1", "w2"]);
+  });
 });

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Which of the user's details an edit sheet changes.
 enum DetailField: String, Identifiable, Sendable {
-    case bookingCode, seat, notes
+    case bookingCode, seat, notes, traveler
     var id: String { rawValue }
 }
 
@@ -10,6 +10,7 @@ extension DetailFacts {
     static let bookingCodeError = "Use 5 to 8 letters or digits"
     static let seatError = "Use a row and a letter, like 23A"
     static let notesError = "Use at most \(FollowDetails.maxNotes) characters"
+    static let travelerNameError = "Use at most \(FollowDetails.maxTravelerName) characters"
     static let pasteHint = "That is not a booking code"
 
     /// The booking code in pasted text, or nil when the text is not one (empty text is not one either).
@@ -213,6 +214,7 @@ final class DetailEditModel {
         case .bookingCode: details.bookingCode ?? ""
         case .seat: details.seat ?? ""
         case .notes: details.notes ?? ""
+        case .traveler: details.travelerName ?? ""
         }
         text = start
         originalText = start
@@ -234,6 +236,9 @@ final class DetailEditModel {
         case .notes:
             guard let v = FollowDetails.normalizedNotes(text) else { return .failure(InputError(DetailFacts.notesError)) }
             next.notes = v
+        case .traveler:
+            guard let v = FollowDetails.normalizedTravelerName(text) else { return .failure(InputError(DetailFacts.travelerNameError)) }
+            next.travelerName = v
         }
         return .success(next)
     }
@@ -277,6 +282,7 @@ struct DetailEditSheet: View {
         case .bookingCode: "Booking Code"
         case .seat: "Seat"
         case .notes: "Notes"
+        case .traveler: "Traveler"
         }
     }
 
@@ -392,6 +398,11 @@ struct DetailEditSheet: View {
                             .monospacedDigit()
                     }
                 }
+            case .traveler:
+                Section {
+                    TextField("Name (optional)", text: $model.text)
+                        .accessibilityLabel("Traveler")
+                } footer: { footer }
             }
         }
     }

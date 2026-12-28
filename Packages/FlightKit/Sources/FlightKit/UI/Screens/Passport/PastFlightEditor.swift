@@ -23,6 +23,10 @@ final class PastFlightEditorModel {
     var notes: String
     /// A private flight: no flight number and no airline are kept.
     var isPrivate: Bool
+    /// True when tracking someone else's flight rather than taking it yourself.
+    var isWatching: Bool
+    /// Optional traveler name when watching.
+    var travelerName: String
     var errors: [PastFlightRules.Problem: String] = [:]
     /// Why the store refused the last save or delete; shown over the fields.
     var saveError: String?
@@ -35,13 +39,14 @@ final class PastFlightEditorModel {
     struct Snapshot: Equatable {
         var day: Date, origin: String, destination: String, ident: String, airline: String?
         var aircraftType: String, registration: String, seat: String, seatClass: SeatClass?, reason: TripReason?
-        var seatPosition: SeatPosition?, notes: String, isPrivate: Bool
+        var seatPosition: SeatPosition?, notes: String, isPrivate: Bool, isWatching: Bool, travelerName: String
     }
 
     var snapshot: Snapshot {
         Snapshot(day: day, origin: origin, destination: destination, ident: ident, airline: airline,
                  aircraftType: aircraftType, registration: registration, seat: seat, seatClass: seatClass,
-                 reason: reason, seatPosition: seatPosition, notes: notes, isPrivate: isPrivate)
+                 reason: reason, seatPosition: seatPosition, notes: notes, isPrivate: isPrivate,
+                 isWatching: isWatching, travelerName: travelerName)
     }
 
     /// True once a field differs from what the sheet opened with: Cancel and a swipe down ask first (I2).
@@ -76,6 +81,8 @@ final class PastFlightEditorModel {
         seatPosition = flight?.seatPosition
         notes = flight?.notes ?? ""
         isPrivate = flight?.isPrivate ?? false
+        isWatching = flight?.isWatching ?? false
+        travelerName = flight?.travelerName ?? ""
         initial = snapshot
     }
 
@@ -122,6 +129,8 @@ final class PastFlightEditorModel {
         f.seatClass = seatClass
         f.reason = reason
         f.seatPosition = seatPosition
+        f.isWatching = isWatching
+        f.travelerName = isWatching ? field(travelerName, .travelerName, FollowDetails.normalizedTravelerName) : nil
 
         let all = Set(problems + PastFlightRules.problems(f, now: now))
         let ordered = Self.order.filter(all.contains)
@@ -132,7 +141,7 @@ final class PastFlightEditorModel {
     struct Invalid: Error, Equatable { var problems: [PastFlightRules.Problem] }
 
     static let order: [PastFlightRules.Problem] = [
-        .date, .origin, .destination, .sameAirports, .ident, .airline, .aircraftType, .registration, .seat, .notes,
+        .date, .origin, .destination, .sameAirports, .ident, .airline, .aircraftType, .registration, .seat, .travelerName, .notes,
     ]
 
     /// Saves through the store; true once stored (close the sheet), false with the errors set otherwise.
@@ -218,7 +227,7 @@ struct PastFlightEditorSheet: View {
     enum Picking: String, Identifiable { case origin, destination, airline; var id: String { rawValue } }
 
     /// The typed fields, in the order Return moves through them (I12).
-    enum Field: Hashable { case ident, aircraftType, registration, seat, notes }
+    enum Field: Hashable { case ident, aircraftType, registration, seat, travelerName, notes }
 
     /// Scroll anchors: the top (the save error) and each field that can be in error.
     private enum Anchor: Hashable { case top, problem(PastFlightRules.Problem) }
@@ -409,6 +418,25 @@ struct PastFlightEditorSheet: View {
                         model.reason = model.reason == r ? nil : r
                     }
                 }
+            }
+
+            heading("Who's Flying").scaledPadding(.top, 24)
+                .id(Anchor.problem(.travelerName))
+            ChipFlow {
+                Chip(title: "My Flight", symbol: "airplane", selected: !model.isWatching) {
+                    model.isWatching = false
+                    model.errors[.travelerName] = nil
+                }
+                Chip(title: "Watching", symbol: "eye", selected: model.isWatching) {
+                    model.isWatching = true
+                }
+            }
+            if model.isWatching {
+                FormField("Traveler", text: $model.travelerName, prompt: "Name (optional)",
+                          error: model.errors[.travelerName], capitalization: .words,
+                          submitLabel: .next, focus: $focus, field: .travelerName, next: .notes)
+                    .onChange(of: model.travelerName) { model.errors[.travelerName] = nil }
+                    .scaledPadding(.top, 12)
             }
 
             heading("Notes").scaledPadding(.top, 24)

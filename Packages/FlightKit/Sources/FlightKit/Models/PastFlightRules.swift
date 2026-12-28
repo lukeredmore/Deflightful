@@ -6,7 +6,7 @@ import Foundation
 public enum PastFlightRules {
     /// What can be wrong with a flight about to be written, one per field.
     public enum Problem: Sendable, Hashable {
-        case date, origin, destination, sameAirports, ident, airline, aircraftType, registration, seat, notes
+        case date, origin, destination, sameAirports, ident, airline, aircraftType, registration, seat, notes, travelerName
 
         /// The line shown under the field.
         public var message: String {
@@ -21,6 +21,7 @@ public enum PastFlightRules {
             case .registration: "A registration reads like N47280 or F-GZNB."
             case .seat: DetailFacts.seatError
             case .notes: "Notes hold up to 2,000 characters."
+            case .travelerName: "A traveler name holds up to 80 characters."
             }
         }
     }
@@ -128,6 +129,7 @@ public enum PastFlightRules {
         if let r = f.registration, registration(r) != .some(r) { out.append(.registration) }
         if let s = f.seat, FollowDetails.normalizedSeat(s) != .some(s) { out.append(.seat) }
         if let n = f.notes, n.unicodeScalars.count > FollowDetails.maxNotes { out.append(.notes) }
+        if let t = f.travelerName, FollowDetails.normalizedTravelerName(t) != .some(t) { out.append(.travelerName) }
         return out
     }
 

@@ -49,6 +49,8 @@ export type Flight = {
   status: FlightStatus;
   position: Position | null;
   updatedAt: Date;
+  isWatching?: boolean;
+  travelerName?: string | null;
 };
 
 export type FollowedFlight = { createdAt: Date; flight: Flight };

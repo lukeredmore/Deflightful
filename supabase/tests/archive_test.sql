@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(60);
+select plan(67);
 
 insert into auth.users (id, instance_id, aud, role, email)
 values
@@ -278,6 +278,51 @@ select results_eq(
   'runway fallback, gate wins over runway, departure clamped to 2880');
 select ok((select bool_and(delay_minutes >= 0) from past_flights where ident in ('GG1', 'GG2', 'GG3')),
   'delay_minutes keeps its floor at 0 beside the signed columns');
+
+-- Watched flights archive with is_watching and traveler_name, and stay out of friend/regulars aggregates.
+insert into flights (id, provider_id, ident, operator, origin_icao, destination_icao, status,
+  scheduled_out, scheduled_in, actual_out, actual_in)
+values
+  ('a4000000-0000-0000-0000-000000000004', 'ARCH-W1', 'WCH1', 'UAL', 'KJFK', 'EGLL', 'arrived',
+   now() - interval '10 hours', now() - interval '3 hours', now() - interval '10 hours', now() - interval '3 hours'),
+  ('a5000000-0000-0000-0000-000000000005', 'ARCH-W2', 'WCH2', 'UAL', 'KJFK', 'EGLL', 'scheduled',
+   now() + interval '4 hours', now() + interval '11 hours', null, null);
+insert into user_flights (user_id, flight_id, is_watching, traveler_name) values
+  ('a9a9a9a9-0000-0000-0000-000000000001', 'a4000000-0000-0000-0000-000000000004', true, 'Alex'),
+  ('a9a9a9a9-0000-0000-0000-000000000001', 'a5000000-0000-0000-0000-000000000005', true, 'Sam');
+select is(archive_landed_flights(), 1, 'watched landed flight archived');
+select results_eq(
+  $$select is_watching, traveler_name from past_flights
+    where flight_id = 'a4000000-0000-0000-0000-000000000004'$$,
+  $$values (true, 'Alex'::text)$$,
+  'archived watched flight keeps is_watching and traveler_name');
+select throws_ok(
+  $$update user_flights set traveler_name = '   '
+    where user_id = 'a9a9a9a9-0000-0000-0000-000000000001'
+      and flight_id = 'a5000000-0000-0000-0000-000000000005'$$,
+  '23514', null, 'blank traveler_name rejected on user_flights');
+insert into friendships (user_id, friend_id, share_flights, share_passport, alerts) values
+  ('a9a9a9a9-0000-0000-0000-000000000001', 'b9b9b9b9-0000-0000-0000-000000000002', true, true, true),
+  ('b9b9b9b9-0000-0000-0000-000000000002', 'a9a9a9a9-0000-0000-0000-000000000001', true, true, true);
+select is_empty(
+  $$select * from friend_alert_watchers('a5000000-0000-0000-0000-000000000005')$$,
+  'friend_alert_watchers excludes watched flights');
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'b9b9b9b9-0000-0000-0000-000000000002', true);
+select is_empty(
+  $$select id from friend_flights('a9a9a9a9-0000-0000-0000-000000000001')
+    where id = 'a5000000-0000-0000-0000-000000000005'$$,
+  'friend_flights excludes watched flights');
+select is(
+  (select count(*) from friend_passport('a9a9a9a9-0000-0000-0000-000000000001')
+   where flights = (select count(*) from past_flights
+                    where user_id = 'a9a9a9a9-0000-0000-0000-000000000001' and not is_watching)),
+  1::bigint, 'friend_passport excludes watched flights');
+select is_empty(
+  $$select user_id from airport_regulars('EGLL')
+    where user_id = 'a9a9a9a9-0000-0000-0000-000000000001'$$,
+  'airport_regulars excludes watched flights');
+reset role;
 
 -- Grants: service role only, and new public functions start closed to clients.
 select ok(not has_function_privilege('anon', 'public.archive_landed_flights()', 'execute')
