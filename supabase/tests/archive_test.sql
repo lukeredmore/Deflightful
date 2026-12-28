@@ -307,19 +307,20 @@ insert into friendships (user_id, friend_id, share_flights, share_passport, aler
 select is_empty(
   $$select * from friend_alert_watchers('a5000000-0000-0000-0000-000000000005')$$,
   'friend_alert_watchers excludes watched flights');
+select set_config('test.own_flights', (select count(*)::text from past_flights
+  where user_id = 'a9a9a9a9-0000-0000-0000-000000000001' and not is_watching), true);
 set local role authenticated;
-select set_config('request.jwt.claim.sub', 'b9b9b9b9-0000-0000-0000-000000000002', true);
+set local request.jwt.claims = '{"sub":"b9b9b9b9-0000-0000-0000-000000000002","role":"authenticated"}';
 select is_empty(
-  $$select id from friend_flights('a9a9a9a9-0000-0000-0000-000000000001')
+  $$select id from public.friend_flights('a9a9a9a9-0000-0000-0000-000000000001')
     where id = 'a5000000-0000-0000-0000-000000000005'$$,
   'friend_flights excludes watched flights');
 select is(
-  (select count(*) from friend_passport('a9a9a9a9-0000-0000-0000-000000000001')
-   where flights = (select count(*) from past_flights
-                    where user_id = 'a9a9a9a9-0000-0000-0000-000000000001' and not is_watching)),
-  1::bigint, 'friend_passport excludes watched flights');
+  (select flights from public.friend_passport('a9a9a9a9-0000-0000-0000-000000000001')),
+  current_setting('test.own_flights')::bigint,
+  'friend_passport excludes watched flights');
 select is_empty(
-  $$select user_id from airport_regulars('EGLL')
+  $$select user_id from public.airport_regulars('EGLL')
     where user_id = 'a9a9a9a9-0000-0000-0000-000000000001'$$,
   'airport_regulars excludes watched flights');
 reset role;
