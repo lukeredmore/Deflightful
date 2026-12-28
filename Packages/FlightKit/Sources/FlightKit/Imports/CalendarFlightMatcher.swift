@@ -93,27 +93,41 @@ public enum CalendarFlightMatcher {
         let hasWord = fields.contains { $0.text.firstMatch(of: flightWord) != nil }
 
         var evidence: [String] = []
-        // The flight number: the title's first known carrier, else the place's, else the notes'.
+        // The flight number: title/place first; only scan long notes if they can still produce a match.
         var number: (airline: String, number: String, field: String)?
-        for f in fields {
+        for f in fields.prefix(2) {
             if let n = FlightNumberText.all(in: f.text).first(where: { isAirline($0.airline) }) {
                 number = (n.airline, n.number, f.name)
                 break
             }
         }
-        // The airports: an arrowed pair first ("SFO → CDG"), else two bracketed codes, else the place's code.
         var route: (from: String, to: String, field: String)?
-        for f in fields {
-            if let pair = arrowedPair(f.text, isAirport: isAirport) ?? bracketedPair(f.text, isAirport: isAirport) {
-                route = (pair.0, pair.1, f.name)
-                break
+        if number != nil || hasWord {
+            for f in fields {
+                if let pair = arrowedPair(f.text, isAirport: isAirport) ?? bracketedPair(f.text, isAirport: isAirport) {
+                    route = (pair.0, pair.1, f.name)
+                    break
+                }
             }
+        } else if !notes.isEmpty {
+            // Without a flight word or title/place number, notes must carry both a route and a number.
+            for f in fields {
+                if let pair = arrowedPair(f.text, isAirport: isAirport) ?? bracketedPair(f.text, isAirport: isAirport) {
+                    route = (pair.0, pair.1, f.name)
+                    break
+                }
+            }
+            guard route != nil else { return nil }
+        } else {
+            return nil
         }
-        let placeCode = route == nil ? singleCode(e.location, isAirport: isAirport) : nil
 
-        let origin = route?.from ?? placeCode
-        let inferredDest = route == nil ? inferredDestination(title: e.title, notes: notes, origin: origin, isAirport: isAirport) : nil
-        let destination = route?.to ?? inferredDest
+        if number == nil, !notes.isEmpty, hasWord || route != nil,
+           let n = FlightNumberText.all(in: notes).first(where: { isAirline($0.airline) }) {
+            number = (n.airline, n.number, "notes")
+        }
+
+        let placeCode = route == nil ? singleCode(e.location, isAirport: isAirport) : nil
 
         if let number {
             // A number in the notes alone is too weak without the word or a route ("Room B2 12").
@@ -124,6 +138,11 @@ public enum CalendarFlightMatcher {
         } else {
             guard hasWord, route != nil else { return nil }
         }
+
+        let origin = route?.from ?? placeCode
+        // Infer destination only after the event passes the flight guard so city/cue scans skip non-flights.
+        let inferredDest = route == nil ? inferredDestination(title: e.title, notes: notes, origin: origin, isAirport: isAirport) : nil
+        let destination = route?.to ?? inferredDest
 
         let originZone = origin.flatMap(airport)?.timeZone
         let zone = e.isAllDay ? deviceZone : (originZone ?? e.timeZone ?? deviceZone)

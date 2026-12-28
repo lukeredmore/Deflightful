@@ -353,6 +353,31 @@ import FlightImportKit
         #expect(s.selected.isEmpty)
     }
 
+    @Test func calendarScanHandlesLargeCalendarWithLongMeetingNotes() async throws {
+        let zoomNotes = """
+        Join Zoom Meeting https://zoom.us/j/1234567890
+        Meeting ID: 123 4567 8901
+        Dial by your location: US 1 206 337 9723, CA 1 778 907 2071, DE 49 69 7104 9922, FR 33 1 7037 9729
+        Agenda: review Q4 roadmap, bring a new laptop to the room, follow up to get sign-off.
+        """
+        let base = Self.iso("2026-01-01T17:00:00Z")
+        var events: [CalendarEventSnapshot] = (0..<1_000).map { i in
+            let s = base.addingTimeInterval(Double(i) * 3600)
+            return CalendarEventSnapshot(id: "m-\(i)", title: "Team Sync \(i)", location: "Conference Room",
+                                         notes: zoomNotes, start: s, end: s.addingTimeInterval(1800))
+        }
+        events.append(Self.event("Flight to San Francisco (AS 725)", location: "Seattle SEA",
+                                 start: "2026-09-03T14:18:00Z"))
+        let cal = FakeCalendarStore(access: .full)
+        cal.external = events
+        let s = Self.store(calendar: cal)
+        await s.scanCalendar()
+        let review = try #require(s.review)
+        #expect(review.past.count == 1)
+        guard case .addPast(let f) = review.past[0].action else { Issue.record("expected past"); return }
+        #expect(f.ident == "AS725" && f.originIcao == "KSEA" && f.destinationIcao == "KSFO")
+    }
+
     // MARK: Follow
 
     actor StubFlights: FlightService {

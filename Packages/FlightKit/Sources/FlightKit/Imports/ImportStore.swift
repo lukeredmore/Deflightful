@@ -334,27 +334,50 @@ public final class ImportStore {
     public func scanCalendar() async {
         guard let calendar else { return }
         phase = .reading(.calendar)
-        switch await calendar.readEvents(from: calendarStart, to: calendarEnd) {
+        let start = calendarStart, end = calendarEnd
+        let ownId = calendar.appCalendarId
+        let snap = snapshot
+        switch await calendar.readEvents(from: start, to: end) {
         case .failure(let refusal):
+            guard case .reading(.calendar) = phase else { return }
             phase = .failed(.calendar, refusal.message)
         case .success(let events):
-            let matches = CalendarFlightMatcher.matches(events, ownCalendarId: calendar.appCalendarId,
-                                                        isAirport: isAirport,
-                                                        isAirline: { reference.airline($0) != nil },
-                                                        airport: airport)
-            guard !matches.isEmpty else {
+            guard case .reading(.calendar) = phase else { return }
+            let result = await Self.calendarReviewInBackground(events: events, ownCalendarId: ownId,
+                                                               title: Self.range(start, end), snapshot: snap)
+            guard case .reading(.calendar) = phase else { return }
+            guard let result else {
                 phase = .failed(.calendar, "No flights found in your calendar between these dates.")
                 return
             }
-            queue.backfill(matches.map(\.flight), airport: airport, reference: reference)
-            let items = matches.map { (label: $0.event.title, flight: $0.flight) }
-            let review = Review(source: .calendar, title: Self.range(calendarStart, calendarEnd),
-                                candidates: FlightImportPlan.plan(items, context: context), skipped: [])
-            // A likely match (no airports, or no number) waits for a tick.
-            let likely = Set(zip(review.candidates, matches).filter { $0.1.strength == .likely }.map(\.0.id))
-            show(review)
-            selected.subtract(likely)
+            queue.backfill(result.flights, airport: airport, reference: reference)
+            show(result.review)
+            selected.subtract(result.likely)
         }
+    }
+
+    private struct CalendarScanResult: Sendable {
+        var flights: [ImportedFlight]
+        var review: Review
+        var likely: Set<ImportCandidate.ID>
+    }
+
+    @concurrent nonisolated private static func calendarReviewInBackground(
+        events: [CalendarEventSnapshot], ownCalendarId: String?, title: String, snapshot: Snapshot
+    ) async -> CalendarScanResult? {
+        let airport = snapshot.airport
+        let reference = snapshot.reference
+        let matches = CalendarFlightMatcher.matches(events, ownCalendarId: ownCalendarId,
+                                                    isAirport: { airport($0) != nil },
+                                                    isAirline: { reference.airline($0) != nil },
+                                                    airport: airport)
+        guard !matches.isEmpty else { return nil }
+        let items = matches.map { (label: $0.event.title, flight: $0.flight) }
+        let review = Review(source: .calendar, title: title,
+                            candidates: FlightImportPlan.plan(items, context: snapshot.context), skipped: [])
+        // A likely match (no airports, or no number) waits for a tick.
+        let likely = Set(zip(review.candidates, matches).filter { $0.1.strength == .likely }.map(\.0.id))
+        return CalendarScanResult(flights: matches.map(\.flight), review: review, likely: likely)
     }
 
     static func range(_ a: Date, _ b: Date) -> String {

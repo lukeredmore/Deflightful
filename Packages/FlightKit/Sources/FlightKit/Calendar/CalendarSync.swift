@@ -196,15 +196,15 @@ public final class CalendarSync {
         access = a
         guard a == .full else { return .failure(CalendarImportRefusal(access: a)) }
         calendars = store.calendars()
-        return .success(store.events(from: start, to: end))
+        return .success(await store.eventsAsync(from: start, to: end, excludingCalendarId: state.appCalendarId))
     }
 
     /// Reads events between the two dates only when full access is already granted (never prompts).
-    func readEventsIfAuthorized(from start: Date, to end: Date) -> [CalendarEventSnapshot]? {
+    func readEventsIfAuthorized(from start: Date, to end: Date) async -> [CalendarEventSnapshot]? {
         access = store.access
         guard access == .full else { return nil }
         calendars = store.calendars()
-        return store.events(from: start, to: end)
+        return await store.eventsAsync(from: start, to: end, excludingCalendarId: state.appCalendarId)
     }
 
     // MARK: Sync
